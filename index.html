@@ -1,0 +1,2541 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>CIDP 診断アプリ（Pixel 10・施設基準値・合致/非合致表示）</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --primary: #1a56db;
+      --primary-dark: #1e429f;
+      --primary-soft: #e0edff;
+      --motor-head: #dbeafe;
+      --motor-text: #1e3a8a;
+      --sens-head: #d1fae5;
+      --sens-text: #065f46;
+      --success: #047857;
+      --success-bg: #ecfdf5;
+      --success-border: #6ee7b7;
+      --warning: #b45309;
+      --warning-bg: #fef3c7;
+      --danger: #dc2626;
+      --danger-dark: #991b1b;
+      --danger-bg: #fef2f2;
+      --danger-border: #fca5a5;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --radius: 14px;
+      --nav-h: 66px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Roboto", "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px);
+    }
+
+    .app-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background: var(--bg);
+    }
+
+    /* Sticky Top Header + Live Diagnosis Bar */
+    .top-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #0f172a;
+      color: #fff;
+      padding-top: env(safe-area-inset-top);
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.22);
+    }
+    .app-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px 8px;
+      gap: 8px;
+    }
+    .app-bar h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+    .app-bar .ver {
+      font-size: 0.7rem;
+      color: #94a3b8;
+      display: block;
+    }
+    .top-tools { display: flex; gap: 6px; align-items: center; }
+    .icon-btn {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+
+    /* Live Status Bar */
+    .live-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .live-bar.confirmed { background: #065f46; color: #ecfdf5; }
+    .live-bar.possible  { background: #92400e; color: #fffbeb; }
+    .live-bar.excluded  { background: #991b1b; color: #fef2f2; }
+    .live-bar.notmet    { background: #334155; color: #f1f5f9; }
+    .live-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .live-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
+    .live-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-pill {
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.18);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+
+    /* Main Content */
+    .content { padding: 12px 12px 16px; }
+    .tab-view { display: none; }
+    .tab-view.active { display: block; animation: fadeIn 0.16s ease; }
+    @keyframes fadeIn { from { opacity: 0.4; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.04);
+    }
+    .card-h {
+      margin: 0 0 10px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hint { font-size: 0.78rem; color: var(--muted); margin: -4px 0 10px; }
+
+    /* Form Controls */
+    .field { margin-bottom: 10px; }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+    .field input[type="number"],
+    .field input[type="text"],
+    .field select {
+      width: 100%;
+      font-size: 16px;
+      padding: 10px 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+    }
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(26,86,219,0.14);
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* 赤字強調ユーティリティ */
+    .text-red { color: var(--danger) !important; font-weight: 800; }
+    .text-green { color: var(--success) !important; font-weight: 800; }
+
+    /* Touch-friendly Choice Cards */
+    .choice-stack { display: flex; flex-direction: column; gap: 8px; }
+    .choice-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .choice-card input {
+      width: 20px; height: 20px;
+      margin: 2px 0 0;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+    }
+    .choice-card.checked { border-color: var(--primary); background: var(--primary-soft); }
+    .choice-card.danger-checked { border-color: var(--danger); background: var(--danger-bg); }
+    .choice-card.danger-checked .c-title { color: var(--danger); }
+    .choice-card.warn-checked { border-color: var(--warning); background: var(--warning-bg); }
+    .choice-card.unmet-required { border-color: var(--danger); background: var(--danger-bg); }
+    .choice-card.unmet-required .c-title { color: var(--danger); }
+    .c-title { font-size: 0.88rem; font-weight: 700; display: block; line-height: 1.3; }
+    .c-sub { font-size: 0.75rem; color: var(--muted); display: block; margin-top: 3px; line-height: 1.35; }
+
+    .inline-red-alert {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    /* Segmented Control */
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 11px;
+      margin-bottom: 12px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 9px 6px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+
+    /* Reference Table */
+    details.ref-box {
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    details.ref-box summary {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.ref-box summary::after { content: "▼"; font-size: 0.7rem; }
+    details.ref-box[open] summary::after { content: "▲"; }
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.72rem;
+    }
+    .ref-table th, .ref-table td {
+      border: 1px solid #cbd5e1;
+      padding: 4px 2px;
+      text-align: center;
+    }
+    .ref-table .th-motor { background: var(--motor-head); color: var(--motor-text); font-weight: 800; }
+    .ref-table .th-sens  { background: var(--sens-head); color: var(--sens-text); font-weight: 800; }
+    .ref-table input {
+      width: 46px;
+      padding: 3px 2px;
+      text-align: center;
+      font-size: 0.75rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+    }
+
+    /* NCS Nerve Cards */
+    .nerve-card {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 11px;
+      margin-bottom: 10px;
+      background: var(--surface-2);
+    }
+    .nerve-card.motor-accent { border-left: 4px solid #2563eb; }
+    .nerve-card.sens-accent  { border-left: 4px solid #059669; }
+    .nerve-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .nerve-name { font-size: 0.9rem; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+    .badge-wrap { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.69rem;
+      font-weight: 800;
+    }
+    .b-blue  { background: #dbeafe; color: #1e40af; }
+    .b-green { background: #d1fae5; color: #065f46; }
+    .b-amber { background: #fef3c7; color: #92400e; }
+    .b-red   { background: #fee2e2; color: #dc2626; }
+    .b-gray  { background: #e2e8f0; color: #475569; }
+
+    .num-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .num-cell label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #475569;
+      margin-bottom: 2px;
+    }
+    .num-cell label .lim { color: #2563eb; font-weight: 800; }
+    .sens-accent .num-cell label .lim { color: #059669; }
+    .num-cell input {
+      width: 100%;
+      font-size: 16px;
+      padding: 8px 9px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      transition: all 0.12s;
+    }
+    .num-cell input:focus { outline: none; border-color: var(--primary); }
+    /* 数値入力の合致・非合致リアルタイム色分け */
+    .num-cell input.val-match {
+      border-color: #10b981;
+      background: #ecfdf5;
+      color: #065f46;
+      font-weight: 800;
+    }
+    .num-cell input.val-miss {
+      border-color: var(--danger);
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-weight: 800;
+    }
+
+    /* 神経カード内の合致/非合致ログ */
+    .nerve-crit-log {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed #cbd5e1;
+      font-size: 0.74rem;
+      line-height: 1.45;
+    }
+    .log-match { color: var(--success); font-weight: 700; }
+    .log-miss  { color: var(--danger); font-weight: 800; }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #334155;
+      cursor: pointer;
+    }
+    .toggle-chip input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+    .toggle-chip.on { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
+
+    .summary-strip {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 0.8rem;
+      margin-top: 8px;
+    }
+    .summary-strip.sens-strip {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+
+    /* Buttons */
+    .btn-block {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: none;
+      font-size: 0.92rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:active { background: var(--primary-dark); }
+    .btn-outline { background: #fff; color: #334155; border: 1.5px solid #cbd5e1; }
+    .btn-sm { padding: 8px 12px; font-size: 0.8rem; border-radius: 9px; }
+
+    /* Result Screen */
+    .diag-hero {
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+      border: 2px solid transparent;
+    }
+    .diag-hero.confirmed { background: #d1fae5; border-color: #10b981; color: #064e3b; }
+    .diag-hero.possible  { background: var(--warning-bg); border-color: #f59e0b; color: #78350f; }
+    .diag-hero.excluded  { background: var(--danger-bg);  border-color: var(--danger); color: var(--danger-dark); }
+    .diag-hero.notmet    { background: #fef2f2; border-color: var(--danger-border); color: #7f1d1d; }
+    .diag-kicker { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; opacity: 0.88; }
+    .diag-main { font-size: 1.25rem; font-weight: 900; margin: 4px 0 6px; line-height: 1.25; }
+    .diag-sub { font-size: 0.84rem; line-height: 1.45; }
+
+    /* 診断基準 合致・非合致チェックリスト */
+    .crit-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .crit-item {
+      border-radius: 11px;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      font-size: 0.81rem;
+    }
+    .crit-item.match {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+    }
+    .crit-item.miss {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+    }
+    .crit-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .crit-name {
+      font-weight: 800;
+      font-size: 0.84rem;
+    }
+    .crit-item.match .crit-name { color: #065f46; }
+    .crit-item.miss  .crit-name { color: var(--danger); }
+    .crit-status {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .crit-item.match .crit-status { background: #a7f3d0; color: #065f46; }
+    .crit-item.miss  .crit-status { background: #fecaca; color: var(--danger); }
+    .crit-body {
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+    .crit-item.match .crit-body { color: #064e3b; }
+    .crit-item.miss  .crit-body { color: var(--danger); font-weight: 700; }
+
+    /* 赤字強調モード切替（合致/非合致の視認性オプション） */
+    .filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .filter-counts { display: flex; gap: 6px; align-items: center; }
+
+    .advice-card {
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      font-size: 0.81rem;
+      background: #f0f9ff;
+      border-left: 4px solid #0284c7;
+    }
+    .advice-card.alert  { background: #fffbeb; border-left-color: #d97706; }
+    .advice-card.danger { background: #fef2f2; border-left-color: #dc2626; color: #991b1b; }
+    .advice-card h4 { margin: 0 0 4px; font-size: 0.84rem; }
+    .advice-card ul { margin: 4px 0 0; padding-left: 18px; }
+    .advice-card li { margin-bottom: 3px; }
+
+    .summary-area {
+      width: 100%;
+      min-height: 185px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      padding: 10px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: var(--text);
+    }
+
+    /* Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid #cbd5e1;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      z-index: 60;
+      box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+    }
+    .nav-item {
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 5px 2px;
+      border-radius: 12px;
+      color: #64748b;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      position: relative;
+    }
+    .nav-item svg { width: 22px; height: 22px; stroke-width: 2; }
+    .nav-item.active { color: var(--primary); background: var(--primary-soft); }
+    .nav-miss-dot {
+      position: absolute;
+      top: 3px;
+      right: 14px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Preset Bottom Sheet */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.5);
+      z-index: 90;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%;
+      max-width: 480px;
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 99px; background: #cbd5e1; margin: 0 auto 12px; }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: calc(var(--nav-h) + 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 100;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+
+    @media print {
+      .top-sticky, .bottom-nav, .no-print { display: none !important; }
+      body { padding: 0; background: #fff; }
+      .app-shell { max-width: 100%; }
+      .tab-view { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- TOP STICKY HEADER & LIVE RESULT BAR -->
+  <header class="top-sticky">
+    <div class="app-bar">
+      <div>
+        <h1>CIDP 診断ツール</h1>
+        <span class="ver">EAN/PNS 2021・日本GL 2024（施設基準値対応）</span>
+      </div>
+      <div class="top-tools no-print">
+        <button type="button" class="icon-btn" onclick="openPresetSheet()">症例例</button>
+        <button type="button" class="icon-btn" onclick="resetAll()">初期化</button>
+      </div>
+    </div>
+    <div id="liveBar" class="live-bar notmet" onclick="goTab(5)">
+      <div class="live-left">
+        <span class="live-dot"></span>
+        <span class="live-title" id="liveTitle">判定中...</span>
+      </div>
+      <span class="live-pill" id="livePill">詳細 ▶</span>
+    </div>
+  </header>
+
+  <main class="content">
+    <!-- TAB 1: 臨床基準 -->
+    <section id="tab-1" class="tab-view active">
+      <div class="card">
+        <h2 class="card-h">1. 基本情報・経過期間</h2>
+        <div class="row-2">
+          <div class="field">
+            <label for="patientAge">年齢（歳）</label>
+            <input type="number" id="patientAge" inputmode="numeric" value="55" min="0" max="120" oninput="autoEvalCsf();evaluate()" />
+          </div>
+          <div class="field">
+            <label for="diseaseCourse">経過パターン</label>
+            <select id="diseaseCourse" onchange="evaluate()">
+              <option value="chronic">≧8週 進行/再発</option>
+              <option value="acidp">急性発症 (A-CIDP疑)</option>
+              <option value="acute_short">&lt;8週 単相性 (GBS等)</option>
+            </select>
+          </div>
+        </div>
+        <div id="courseMissAlert" class="inline-red-alert hidden">
+          ✕ 診断基準非合致：8週間未満の単相性経過はCIDPの経過基準を満たしません（GBS等を検討）。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-h">2. 臨床病型の選択</h2>
+        <p class="hint">最も合致する表現型を1つ選択してください。</p>
+        <div class="choice-stack">
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="typical" checked onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">典型的CIDP（Typical CIDP）</span>
+              <span class="c-sub">対称性の近位・遠位筋力低下（上下肢）、2肢以上の感覚障害、全四肢腱反射低下/消失</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="distal" onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">遠位型CIDP（Distal CIDP）</span>
+              <span class="c-sub">下肢優位の遠位性感覚障害・遠位筋力低下（近位筋は保たれる）</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="multifocal" onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">多巣性CIDP（Multifocal / MADSAM）</span>
+              <span class="c-sub">非対称性・上肢優位の多巣性（2肢以上）感覚・運動障害</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="focal" onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">局所性CIDP（Focal CIDP）</span>
+              <span class="c-sub">1肢のみに限局した感覚障害・筋力低下</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="motor" onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">運動型CIDP（Motor CIDP）</span>
+              <span class="c-sub">臨床的に感覚障害なし（※感覚NCS異常で運動優位型へ自動分類）</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="radio" name="phenotype" value="sensory" onchange="onPhenotypeChange()" />
+            <div>
+              <span class="c-title">感覚型CIDP（Sensory CIDP）</span>
+              <span class="c-sub">臨床的に筋力低下なし（※運動NCS異常で感覚優位型へ自動分類）</span>
+            </div>
+          </label>
+        </div>
+
+        <div id="typicalChecklist" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+          <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:#334155;">典型的CIDP 必須3所見の確認（未チェックは赤字で非合致表示）</div>
+          <div class="choice-stack">
+            <label class="choice-card req-typ" style="padding:9px 11px;">
+              <input type="checkbox" id="typ_sym_weak" checked onchange="evaluate()" />
+              <div>
+                <span class="c-title" style="font-size:0.82rem;">上下肢の対称性・近位および遠位筋力低下</span>
+                <span class="c-sub req-msg hidden text-red">✕ 非合致：典型的CIDPには必須の所見です</span>
+              </div>
+            </label>
+            <label class="choice-card req-typ" style="padding:9px 11px;">
+              <input type="checkbox" id="typ_sens_2limb" checked onchange="evaluate()" />
+              <div>
+                <span class="c-title" style="font-size:0.82rem;">2肢以上の感覚障害</span>
+                <span class="c-sub req-msg hidden text-red">✕ 非合致：典型的CIDPには必須の所見です</span>
+              </div>
+            </label>
+            <label class="choice-card req-typ" style="padding:9px 11px;">
+              <input type="checkbox" id="typ_dtr" checked onchange="evaluate()" />
+              <div>
+                <span class="c-title" style="font-size:0.82rem;">全四肢の腱反射減弱または消失</span>
+                <span class="c-sub req-msg hidden text-red">✕ 非合致：典型的CIDPには必須の所見です</span>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-block btn-primary no-print" onclick="goTab(2)">次へ：除外診断・Red Flags →</button>
+    </section>
+
+    <!-- TAB 2: 除外診断・Red Flags -->
+    <section id="tab-2" class="tab-view">
+      <div class="card">
+        <h2 class="card-h" style="color:var(--danger);">A. CIDP除外疾患（該当時は非合致・対象外）</h2>
+        <p class="hint">最新ガイドラインでは自己免疫性ノドパチー等は独立疾患として除外されます。</p>
+        <div class="choice-stack">
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="自己免疫性ノドパチー（抗NF155/CNTN1/Caspr1/NF140/186陽性）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">自己免疫性ノドパチー</span>
+              <span class="c-sub">抗NF155・抗CNTN1・抗Caspr1・抗NF140/186抗体陽性</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="抗MAG抗体陽性 IgM単クローン性ニューロパチー" onchange="evaluate()" />
+            <div>
+              <span class="c-title">抗MAG抗体陽性ニューロパチー</span>
+              <span class="c-sub">IgM M蛋白血症に伴う抗MAG抗体陽性例</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="POEMS症候群" onchange="evaluate()" />
+            <div>
+              <span class="c-title">POEMS症候群</span>
+              <span class="c-sub">M蛋白（主にλ鎖）、VEGF高値、臓器腫大、皮膚変化、浮腫</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="多巣性運動ニューロパチー（MMN）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">多巣性運動ニューロパチー（MMN）</span>
+              <span class="c-sub">非対称性・上肢優位の純粋運動障害、抗GM1 IgM等</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="遺伝性ニューロパチー（CMT1/CMTX/HNPP/ATTRv等）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">遺伝性ニューロパチー</span>
+              <span class="c-sub">CMT1A / CMTX1 / HNPP、遺伝性ATTRアミロイドーシス等</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="excl-item" value="その他の除外疾患（感染・中毒・血管炎・リンパ腫・括約筋障害主体）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">感染・中毒・血管炎・悪性腫瘍浸潤・著明な括約筋障害</span>
+              <span class="c-sub">明確な他原因または顕著な膀胱直腸障害が主徴</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-h" style="color:var(--warning);">B. Red Flags（鑑別精査を推奨）</h2>
+        <div class="choice-stack">
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="振戦・高度失調・IVIg無効（ノドパチー自己抗体測定を推奨）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">振戦・高度失調・IVIg反応不良</span>
+              <span class="c-sub">抗NF155 / CNTN1 / Caspr1抗体の測定を検討</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="M蛋白陽性（抗MAG抗体・VEGF・POEMS精査を推奨）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">血清/尿 M蛋白陽性</span>
+              <span class="c-sub">IgMなら抗MAG抗体、IgA/IgG λならVEGF測定</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="著明な疼痛・自律神経障害（アミロイド・血管炎・POEMS鑑別）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">著明な疼痛・自律神経障害</span>
+              <span class="c-sub">アミロイドーシス・血管炎・POEMS・抗Caspr1を鑑別</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="家族歴・凹足・若年緩徐進行（CMT等遺伝性精査）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">家族歴・凹足・若年緩徐進行</span>
+              <span class="c-sub">遺伝性ニューロパチー（CMT等）の除外</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="糖尿病合併（軽度伝導遅延・CSF蛋白上昇の誤診注意）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">糖尿病の合併</span>
+              <span class="c-sub">糖尿病性神経障害によるOverdiagnosisに注意</span>
+            </div>
+          </label>
+          <label class="choice-card">
+            <input type="checkbox" class="rf-item" value="髄液細胞数増加（＞10/μL：感染・リンパ腫・サルコイドーシス鑑別）" onchange="evaluate()" />
+            <div>
+              <span class="c-title">髄液細胞数増加（＞10/μL）</span>
+              <span class="c-sub">感染・悪性リンパ腫・神経サルコイドーシスを鑑別</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <button type="button" class="btn-block btn-primary no-print" onclick="goTab(3)">次へ：電気診断（NCS数値入力） →</button>
+    </section>
+
+    <!-- TAB 3: 電気診断（NCS：数値自動計算モード標準） -->
+    <section id="tab-3" class="tab-view">
+      <div class="segmented no-print">
+        <button type="button" class="seg-btn active" id="modeNumericBtn" onclick="setNcsMode('numeric')">数値自動計算（標準）</button>
+        <button type="button" class="seg-btn" id="modeSimpleBtn" onclick="setNcsMode('simple')">簡易チェック入力</button>
+      </div>
+
+      <div id="ncsNumericView">
+        <!-- ルーティン施設基準値テーブル（添付画像完全準拠） -->
+        <details class="ref-box">
+          <summary>ルーティン施設基準値（Normal Limits：確認・編集）</summary>
+          <table class="ref-table">
+            <thead>
+              <tr><th colspan="6" class="th-motor">MOTOR（運動神経）</th></tr>
+              <tr>
+                <th>NERVE</th>
+                <th>DL(&lt;)</th>
+                <th>MNCV(&gt;)</th>
+                <th>AMP(&gt;)</th>
+                <th>F(&lt;)</th>
+                <th>F%(&gt;)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Median</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_med_dml" value="4.5" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_med_mcv" value="48" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_med_amp" value="5" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_med_f" value="31.4" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="1" inputmode="numeric" id="nm_med_fp" value="50" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Ulnar</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_uln_dml" value="3.6" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_uln_mcv" value="46" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_uln_amp" value="4.7" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_uln_f" value="31.7" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="1" inputmode="numeric" id="nm_uln_fp" value="50" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Tibial</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_tib_dml" value="5.9" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_tib_mcv" value="36" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_tib_amp" value="5.6" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_tib_f" value="56.8" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="1" inputmode="numeric" id="nm_tib_fp" value="70" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Peroneal</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_per_dml" value="6.2" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_per_mcv" value="37.1" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_per_amp" value="0.7" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="nm_per_f" value="55.3" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="1" inputmode="numeric" id="nm_per_fp" value="30" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <table class="ref-table" style="margin-top:8px;">
+            <thead>
+              <tr><th colspan="3" class="th-sens">SENSORY（感覚神経）</th></tr>
+              <tr>
+                <th>NERVE</th>
+                <th>SNCV (&gt; m/s)</th>
+                <th>AMP (&gt; μV)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Median</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_med_scv" value="43" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_med_amp" value="11.3" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Ulnar</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_uln_scv" value="40" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_uln_amp" value="8.8" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Sural</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_sur_scv" value="37" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_sur_amp" value="3.4" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+              <tr>
+                <td><strong>Radial</strong></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_rad_scv" value="48" oninput="refreshLimitsAndEval()" /></td>
+                <td><input type="number" step="0.1" inputmode="decimal" id="ns_rad_amp" value="14.3" oninput="refreshLimitsAndEval()" /></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+            <button type="button" class="btn-outline btn-sm" onclick="resetDefaultNorms()">施設基準値を初期値に戻す</button>
+          </div>
+        </details>
+
+        <!-- MOTOR / SENSORY サブ切替 -->
+        <div class="segmented no-print" style="margin-bottom:10px;">
+          <button type="button" class="seg-btn active" id="subMotorBtn" onclick="setNcsSubTab('motor')">⚡ 運動神経 (MOTOR)</button>
+          <button type="button" class="seg-btn" id="subSensBtn" onclick="setNcsSubTab('sensory')">〰 感覚神経 (SENSORY)</button>
+        </div>
+
+        <!-- 運動神経数値入力 -->
+        <div id="motorNumericSection">
+          <div class="card" style="padding:12px;">
+            <div class="row-2" style="align-items:end;">
+              <div class="field" style="margin:0;">
+                <label for="lffSelect">LFF（遠位CMAP持続時間）</label>
+                <select id="lffSelect" onchange="refreshLimitsAndEval()">
+                  <option value="2">2 Hz</option>
+                  <option value="5">5 Hz</option>
+                  <option value="10" selected>10 Hz</option>
+                  <option value="20">20 Hz</option>
+                </select>
+              </div>
+              <button type="button" class="btn-outline btn-sm" style="height:44px;font-weight:700;" id="btnContraMotor" onclick="toggleContra('motor')">＋ 対側4神経を追加</button>
+            </div>
+            <div style="font-size:0.71rem;margin-top:7px;color:var(--muted);">
+              入力枠の色：<span class="text-green">緑＝脱髄基準に合致</span> ／ <span class="text-red">赤字＝異常値だが脱髄基準に非合致</span>
+            </div>
+            <div id="motorNumericSummary" class="summary-strip">数値を入力すると脱髄基準(a)〜(g)が自動計算されます。</div>
+          </div>
+
+          <div id="motorNervesList"></div>
+        </div>
+
+        <!-- 感覚神経数値入力 -->
+        <div id="sensoryNumericSection" class="hidden">
+          <div class="card" style="padding:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-size:0.82rem;font-weight:800;color:var(--sens-text);">感覚神経 数値自動判定（Table 3）</span>
+              <button type="button" class="btn-outline btn-sm" id="btnContraSens" onclick="toggleContra('sensory')">＋ 対側を追加</button>
+            </div>
+            <div style="font-size:0.71rem;margin-top:6px;color:var(--muted);">
+              入力枠の色：<span class="text-green">緑＝感覚異常/脱髄基準に合致</span> ／ <span class="text-red">赤字＝基準非合致（正常/未達）</span>
+            </div>
+            <div id="sensNumericSummary" class="summary-strip sens-strip">SNCV・AMPを入力すると自動計算されます。</div>
+          </div>
+
+          <div id="sensNervesList"></div>
+        </div>
+      </div>
+
+      <!-- 簡易チェックモード -->
+      <div id="ncsSimpleView" class="hidden">
+        <div class="card">
+          <h2 class="card-h">運動神経伝導検査（簡易入力）</h2>
+          <div class="field">
+            <label for="s_motorLevel">運動脱髄基準の達成レベル</label>
+            <select id="s_motorLevel" onchange="evaluate()">
+              <option value="strong">脱髄を強く支持（Strongly：2神経以上等）</option>
+              <option value="weak">脱髄を弱く支持（Weakly：1神経のみ）</option>
+              <option value="abn_nondemyel">脱髄基準未達だが運動伝導異常あり</option>
+              <option value="normal4">4神経すべて運動伝導正常</option>
+            </select>
+          </div>
+          <div class="field" id="s_upperLowerBox">
+            <label for="s_limbDist">脱髄基準を満たした神経の分布</label>
+            <select id="s_limbDist" onchange="evaluate()">
+              <option value="upper2">上肢2神経以上（遠位CMAP≧1.0mV）</option>
+              <option value="mixed2">上肢1神経＋下肢1神経（計2神経）</option>
+              <option value="lower2only">下肢2神経のみ（上肢は未達）</option>
+              <option value="upper1">上肢1神経のみ</option>
+              <option value="lower1">下肢1神経のみ</option>
+              <option value="focal2same">同一障害肢で2神経以上（局所性）</option>
+              <option value="focal1same">障害肢で1神経のみ（局所性）</option>
+            </select>
+          </div>
+          <div class="field hidden" id="s_abnCountBox">
+            <label for="s_motorAbnCount">非脱髄性の運動異常神経数</label>
+            <select id="s_motorAbnCount" onchange="evaluate()">
+              <option value="1">1神経のみ異常</option>
+              <option value="2">2神経以上で異常</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-h">感覚神経伝導検査（簡易入力）</h2>
+          <div class="field">
+            <label for="s_sensoryAbn">感覚伝導異常を認める神経数</label>
+            <select id="s_sensoryAbn" onchange="evaluate()">
+              <option value="2">2神経以上で異常（標準要件）</option>
+              <option value="1">1神経のみで異常</option>
+              <option value="0_4norm">4神経すべて正常（Median/Ulnar/Sural/Radial）</option>
+              <option value="0_less4">異常なし（4神経未満）</option>
+            </select>
+          </div>
+          <div id="s_pureSensBox" class="choice-stack hidden" style="margin-top:8px;">
+            <label class="choice-card" style="padding:10px;">
+              <input type="checkbox" id="s_sensDemyelScv" onchange="evaluate()" />
+              <span class="c-title" style="font-size:0.8rem;">感覚脱髄(a)：2神経以上でSCV高度低下（&lt;80%/70% LLN）</span>
+            </label>
+            <label class="choice-card" style="padding:10px;">
+              <input type="checkbox" id="s_sensDemyelSural" onchange="evaluate()" />
+              <span class="c-title" style="font-size:0.8rem;">感覚脱髄(b)：Sural sparing pattern</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-block btn-primary no-print" style="margin-top:8px;" onclick="goTab(4)">次へ：支持基準（治療・画像・髄液） →</button>
+    </section>
+
+    <!-- TAB 4: 支持基準 -->
+    <section id="tab-4" class="tab-view">
+      <div class="card">
+        <h2 class="card-h">
+          <span>支持基準（最大4項目）</span>
+          <span id="supBadgeTab4" class="badge b-gray">0/4</span>
+        </h2>
+        <p class="hint">Possible CIDPに<strong>2項目以上</strong>が加わると確定レベルへ昇格します（画像US/MRIは両方陽性でも1項目カウント）。</p>
+
+        <label class="choice-card" style="margin-bottom:10px;">
+          <input type="checkbox" id="sup_tx" onchange="evaluate()" />
+          <div>
+            <span class="c-title">1. 免疫治療への客観的反応性</span>
+            <span class="c-sub">IVIg・ステロイド・血漿浄化療法で、Disability（INCAT≧1 / I-RODS≧4）とImpairment（MRC≧2-4 / 握力等）の<strong>両方</strong>が改善</span>
+          </div>
+        </label>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:11px;margin-bottom:10px;background:var(--surface-2);">
+          <div style="font-size:0.82rem;font-weight:800;margin-bottom:8px;display:flex;justify-content:space-between;">
+            <span>2. 画像検査（US または MRI）</span>
+            <span class="badge b-blue">合わせて1項目</span>
+          </div>
+          <div class="choice-stack">
+            <label class="choice-card" style="padding:10px;">
+              <input type="checkbox" id="sup_us" onchange="evaluate()" />
+              <div>
+                <span class="c-title" style="font-size:0.83rem;">神経超音波（2部位以上肥厚）</span>
+                <span class="c-sub">正中前腕&gt;10 / 上腕&gt;13 / 神経幹&gt;9 / 神経根&gt;12 mm²</span>
+              </div>
+            </label>
+            <label class="choice-card" style="padding:10px;">
+              <input type="checkbox" id="sup_mri" onchange="evaluate()" />
+              <div>
+                <span class="c-title" style="font-size:0.83rem;">MRI（神経根・神経叢の肥厚/T2高信号）</span>
+                <span class="c-sub">頸髄・腰仙髄神経根（径&gt;5mm等）、腕・腰仙骨神経叢</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div style="border:1.5px solid var(--border);border-radius:12px;padding:11px;margin-bottom:10px;background:var(--surface-2);">
+          <label class="choice-card" style="border:none;padding:0;background:transparent;margin-bottom:8px;">
+            <input type="checkbox" id="sup_csf" onchange="evaluate()" />
+            <div>
+              <span class="c-title">3. 脳脊髄液検査（CSF蛋白細胞解離）</span>
+              <span class="c-sub">50歳未満 &gt;45 mg/dL、50歳以上 &gt;60 mg/dL かつ細胞数 &lt;10/μL</span>
+            </div>
+          </label>
+          <div class="row-2">
+            <div class="field" style="margin:0;">
+              <label for="csfProtein">蛋白 (mg/dL)</label>
+              <input type="number" inputmode="decimal" id="csfProtein" placeholder="例: 85" oninput="autoEvalCsf()" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="csfCells">細胞数 (/μL)</label>
+              <input type="number" inputmode="numeric" id="csfCells" placeholder="例: 2" oninput="autoEvalCsf()" />
+            </div>
+          </div>
+          <div id="csfAutoNote" style="font-size:0.75rem;margin-top:6px;color:var(--muted);"></div>
+        </div>
+
+        <label class="choice-card">
+          <input type="checkbox" id="sup_biopsy" onchange="evaluate()" />
+          <div>
+            <span class="c-title">4. 神経生検（脱髄・再髄鞘化所見）</span>
+            <span class="c-sub">菲薄髄鞘軸索・小オニオンバルブ・マクロファージ集簇等（鑑別困難例のみ）</span>
+          </div>
+        </label>
+      </div>
+
+      <button type="button" class="btn-block btn-primary no-print" onclick="goTab(5)">判定結果・合致/非合致を確認 →</button>
+    </section>
+
+    <!-- TAB 5: 判定結果・合致/非合致一覧 -->
+    <section id="tab-5" class="tab-view">
+      <div id="diagHero" class="diag-hero notmet">
+        <div class="diag-kicker" id="diagKicker">DIAGNOSTIC CATEGORY</div>
+        <div class="diag-main" id="diagMain">判定中...</div>
+        <div class="diag-sub" id="diagSub"></div>
+      </div>
+
+      <!-- 診断基準 合致／非合致チェック表（赤字強調） -->
+      <div class="card">
+        <h2 class="card-h">
+          <span>診断基準の合致・非合致</span>
+        </h2>
+        <div class="filter-bar">
+          <div class="filter-counts">
+            <span id="matchCountBadge" class="badge b-green">✓ 合致 0</span>
+            <span id="missCountBadge" class="badge b-red">✕ 非合致 0</span>
+          </div>
+          <label class="toggle-chip no-print" style="padding:4px 9px;font-size:0.72rem;">
+            <input type="checkbox" id="onlyMissFilter" onchange="renderCriteriaList()" />
+            非合致（赤字）のみ表示
+          </label>
+        </div>
+        <div id="criteriaChecklist" class="crit-checklist"></div>
+      </div>
+
+      <div id="adviceContainer"></div>
+
+      <div class="card">
+        <h2 class="card-h">
+          <span>カルテ貼付用サマリー</span>
+          <button type="button" class="btn-primary btn-sm no-print" style="border:none;" onclick="copySummary()">コピー</button>
+        </h2>
+        <textarea id="summaryText" class="summary-area" readonly></textarea>
+        <div class="row-2 no-print" style="margin-top:10px;">
+          <button type="button" class="btn-block btn-primary btn-sm" onclick="copySummary()">サマリーをコピー</button>
+          <button type="button" class="btn-block btn-outline btn-sm" onclick="window.print()">印刷 / PDF保存</button>
+        </div>
+      </div>
+
+      <p style="font-size:0.72rem;color:var(--muted);padding:0 4px;">
+        ※準拠：EAN/PNS CIDP診療ガイドライン2021（2022 Erratum反映）・日本神経学会GL 2024。最終診断は専門医の総合的臨床判断に基づいて行ってください。
+      </p>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAVIGATION BAR -->
+  <nav class="bottom-nav no-print" aria-label="メインナビゲーション">
+    <button type="button" class="nav-item active" data-tab="1" onclick="goTab(1)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>臨床</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="2" onclick="goTab(2)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span>除外</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="3" onclick="goTab(3)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span>NCS</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="4" onclick="goTab(4)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>支持</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="5" onclick="goTab(5)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>結果</span>
+      <span id="navMissDot" class="nav-miss-dot hidden">0</span>
+    </button>
+  </nav>
+</div>
+
+<!-- サンプル症例ボトムシート -->
+<div id="presetSheet" class="sheet-backdrop" onclick="if(event.target===this) closePresetSheet()">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h3 style="margin:0 0 10px;font-size:1rem;">サンプル症例を読み込む（施設基準値で計算）</h3>
+    <div class="choice-stack">
+      <button type="button" class="choice-card" style="text-align:left;" onclick="loadPreset('typical_num')">
+        <div>
+          <span class="c-title">症例1：典型的CIDP（全基準合致・確定）</span>
+          <span class="c-sub">Median/Ulnar脱髄＋感覚3神経異常＋CSF陽性</span>
+        </div>
+      </button>
+      <button type="button" class="choice-card" style="text-align:left;" onclick="loadPreset('partial_miss')">
+        <div>
+          <span class="c-title">症例2：一部非合致あり（赤字チェック確認用）</span>
+          <span class="c-sub">Medianは異常値だが脱髄カットオフ未達・支持基準1項目不足</span>
+        </div>
+      </button>
+      <button type="button" class="choice-card" style="text-align:left;" onclick="loadPreset('distal_lower')">
+        <div>
+          <span class="c-title">症例3：遠位型CIDP（下肢2神経のみ→上肢非合致・Possible上限）</span>
+          <span class="c-sub">Tibial/Peronealのみ脱髄基準達成・上肢正常</span>
+        </div>
+      </button>
+      <button type="button" class="choice-card" style="text-align:left;" onclick="loadPreset('sensory_pure')">
+        <div>
+          <span class="c-title">症例4：Possible 感覚型CIDP（Sural sparing自動検出）</span>
+          <span class="c-sub">運動4神経正常＋Sural正常・Median/Radial異常</span>
+        </div>
+      </button>
+      <button type="button" class="choice-card" style="text-align:left;" onclick="loadPreset('nodopathy')">
+        <div>
+          <span class="c-title">症例5：除外例（抗NF155抗体陽性 自己免疫性ノドパチー）</span>
+          <span class="c-sub">除外疾患該当が赤字で表示されます</span>
+        </div>
+      </button>
+    </div>
+    <button type="button" class="btn-block btn-outline" style="margin-top:12px;" onclick="closePresetSheet()">閉じる</button>
+  </div>
+</div>
+
+<div id="toast" class="toast">サマリーをコピーしました</div>
+
+<script>
+  // ===== 添付画像準拠 ルーティン施設基準値（デフォルト） =====
+  const DEFAULT_MOTOR_NORMS = {
+    med: { dml: 4.5, mcv: 48,   amp: 5.0, f: 31.4, fp: 50 },
+    uln: { dml: 3.6, mcv: 46,   amp: 4.7, f: 31.7, fp: 50 },
+    tib: { dml: 5.9, mcv: 36,   amp: 5.6, f: 56.8, fp: 70 },
+    per: { dml: 6.2, mcv: 37.1, amp: 0.7, f: 55.3, fp: 30 }
+  };
+
+  const DEFAULT_SENS_NORMS = {
+    med: { scv: 43, amp: 11.3 },
+    uln: { scv: 40, amp: 8.8  },
+    sur: { scv: 37, amp: 3.4  },
+    rad: { scv: 48, amp: 14.3 }
+  };
+
+  const LFF_CUTOFFS = {
+    2:  { med: 8.4, uln: 9.6, per: 8.8, tib: 9.2 },
+    5:  { med: 8.0, uln: 8.6, per: 8.5, tib: 8.3 },
+    10: { med: 7.8, uln: 8.5, per: 8.3, tib: 8.2 },
+    20: { med: 7.4, uln: 7.8, per: 8.1, tib: 8.0 }
+  };
+
+  const MOTOR_DEFS = [
+    { id: 'r_med', side: '右', type: 'med', limb: 'upper', label: '右 Median (正中)' },
+    { id: 'r_uln', side: '右', type: 'uln', limb: 'upper', label: '右 Ulnar (尺骨)' },
+    { id: 'r_tib', side: '右', type: 'tib', limb: 'lower', label: '右 Tibial (脛骨)' },
+    { id: 'r_per', side: '右', type: 'per', limb: 'lower', label: '右 Peroneal (腓骨)' },
+    { id: 'l_med', side: '左', type: 'med', limb: 'upper', label: '左 Median (正中)', contra: true },
+    { id: 'l_uln', side: '左', type: 'uln', limb: 'upper', label: '左 Ulnar (尺骨)', contra: true },
+    { id: 'l_tib', side: '左', type: 'tib', limb: 'lower', label: '左 Tibial (脛骨)', contra: true },
+    { id: 'l_per', side: '左', type: 'per', limb: 'lower', label: '左 Peroneal (腓骨)', contra: true }
+  ];
+
+  const SENS_DEFS = [
+    { id: 'rs_med', side: '右', type: 'med', label: '右 Median (正中)' },
+    { id: 'rs_uln', side: '右', type: 'uln', label: '右 Ulnar (尺骨)' },
+    { id: 'rs_sur', side: '右', type: 'sur', label: '右 Sural (腓腹)' },
+    { id: 'rs_rad', side: '右', type: 'rad', label: '右 Radial (橈骨)' },
+    { id: 'ls_med', side: '左', type: 'med', label: '左 Median (正中)', contra: true },
+    { id: 'ls_uln', side: '左', type: 'uln', label: '左 Ulnar (尺骨)', contra: true },
+    { id: 'ls_sur', side: '左', type: 'sur', label: '左 Sural (腓腹)', contra: true },
+    { id: 'ls_rad', side: '左', type: 'rad', label: '左 Radial (橈骨)', contra: true }
+  ];
+
+  const PHENO_NAMES = {
+    typical: '典型的CIDP (Typical)',
+    distal: '遠位型CIDP (Distal)',
+    multifocal: '多巣性CIDP (Multifocal)',
+    focal: '局所性CIDP (Focal)',
+    motor: '運動型CIDP (Motor)',
+    sensory: '感覚型CIDP (Sensory)'
+  };
+
+  let ncsMode = 'numeric';
+  let ncsSubTab = 'motor';
+  let showContraMotor = false;
+  let showContraSens = false;
+  let latestCriteriaItems = [];
+
+  function fmt1(v) { return Math.round(v * 10) / 10; }
+  function fmt2(v) { return Math.round(v * 100) / 100; }
+
+  // ===== 基準値取得 =====
+  function getMotorNorms() {
+    const out = {};
+    ['med','uln','tib','per'].forEach(k => {
+      out[k] = {
+        dml: parseFloat(document.getElementById(`nm_${k}_dml`).value) || DEFAULT_MOTOR_NORMS[k].dml,
+        mcv: parseFloat(document.getElementById(`nm_${k}_mcv`).value) || DEFAULT_MOTOR_NORMS[k].mcv,
+        amp: parseFloat(document.getElementById(`nm_${k}_amp`).value) || DEFAULT_MOTOR_NORMS[k].amp,
+        f:   parseFloat(document.getElementById(`nm_${k}_f`).value)   || DEFAULT_MOTOR_NORMS[k].f,
+        fp:  parseFloat(document.getElementById(`nm_${k}_fp`).value)  || DEFAULT_MOTOR_NORMS[k].fp
+      };
+    });
+    return out;
+  }
+
+  function getSensNorms() {
+    const out = {};
+    ['med','uln','sur','rad'].forEach(k => {
+      out[k] = {
+        scv: parseFloat(document.getElementById(`ns_${k}_scv`).value) || DEFAULT_SENS_NORMS[k].scv,
+        amp: parseFloat(document.getElementById(`ns_${k}_amp`).value) || DEFAULT_SENS_NORMS[k].amp
+      };
+    });
+    return out;
+  }
+
+  function resetDefaultNorms() {
+    Object.keys(DEFAULT_MOTOR_NORMS).forEach(k => {
+      document.getElementById(`nm_${k}_dml`).value = DEFAULT_MOTOR_NORMS[k].dml;
+      document.getElementById(`nm_${k}_mcv`).value = DEFAULT_MOTOR_NORMS[k].mcv;
+      document.getElementById(`nm_${k}_amp`).value = DEFAULT_MOTOR_NORMS[k].amp;
+      document.getElementById(`nm_${k}_f`).value   = DEFAULT_MOTOR_NORMS[k].f;
+      document.getElementById(`nm_${k}_fp`).value  = DEFAULT_MOTOR_NORMS[k].fp;
+    });
+    Object.keys(DEFAULT_SENS_NORMS).forEach(k => {
+      document.getElementById(`ns_${k}_scv`).value = DEFAULT_SENS_NORMS[k].scv;
+      document.getElementById(`ns_${k}_amp`).value = DEFAULT_SENS_NORMS[k].amp;
+    });
+    refreshLimitsAndEval();
+    showToast('施設基準値を初期値に戻しました');
+  }
+
+  // ===== NCSカード生成 =====
+  function buildNcsCards() {
+    document.getElementById('motorNervesList').innerHTML = MOTOR_DEFS.map(n => `
+      <div class="nerve-card motor-accent ${n.contra ? 'contra-motor hidden' : ''}" id="mcard_${n.id}">
+        <div class="nerve-top">
+          <div class="nerve-name">
+            <span>${n.label}</span>
+            <span class="badge b-gray">${n.limb === 'upper' ? '上肢' : '下肢'}</span>
+          </div>
+          <div class="badge-wrap" id="mbadge_${n.id}"><span class="badge b-gray">未入力</span></div>
+        </div>
+        <div class="num-grid">
+          <div class="num-cell">
+            <label><span>DL (ms)</span><span class="lim" id="lim_${n.id}_dml"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_dml" oninput="evaluate()" placeholder="ms" />
+          </div>
+          <div class="num-cell">
+            <label><span>MNCV (m/s)</span><span class="lim" id="lim_${n.id}_mcv"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_mcv" oninput="evaluate()" placeholder="m/s" />
+          </div>
+          <div class="num-cell">
+            <label><span>遠位AMP (mV)</span><span class="lim" id="lim_${n.id}_amp"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_damp" oninput="evaluate()" placeholder="mV" />
+          </div>
+          <div class="num-cell">
+            <label><span>近位AMP (mV)</span><span class="lim">${n.type === 'tib' ? 'CB除外' : 'CB評価'}</span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_pamp" oninput="evaluate()" placeholder="mV" />
+          </div>
+          <div class="num-cell">
+            <label><span>F波潜時 (ms)</span><span class="lim" id="lim_${n.id}_f"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_f" oninput="evaluate()" placeholder="ms" />
+          </div>
+          <div class="num-cell">
+            <label><span>F出現率 (%)</span><span class="lim" id="lim_${n.id}_fp"></span></label>
+            <input type="number" step="1" inputmode="numeric" id="m_${n.id}_fp" oninput="evaluate()" placeholder="%" />
+          </div>
+          <div class="num-cell">
+            <label><span>遠位持続 (ms)</span><span class="lim" id="lim_${n.id}_ddur"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_ddur" oninput="evaluate()" placeholder="ms" />
+          </div>
+          <div class="num-cell">
+            <label><span>近位持続 (ms)</span><span class="lim">${n.type === 'tib' ? 'TD≧100%' : 'TD&gt;30%'}</span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="m_${n.id}_pdur" oninput="evaluate()" placeholder="ms" />
+          </div>
+        </div>
+        <div class="chip-row">
+          <label class="toggle-chip"><input type="checkbox" id="m_${n.id}_fabs" onchange="evaluate()" /> F波消失</label>
+          ${n.type === 'med' ? `<label class="toggle-chip"><input type="checkbox" id="m_${n.id}_cts" onchange="evaluate()" /> CTSあり(DL除外)</label>` : ''}
+          ${n.limb === 'upper' ? `<label class="toggle-chip"><input type="checkbox" id="m_${n.id}_erb" onchange="evaluate()" /> Erb点(CB≧50%)</label>` : ''}
+        </div>
+        <div class="nerve-crit-log hidden" id="mlog_${n.id}"></div>
+      </div>
+    `).join('');
+
+    document.getElementById('sensNervesList').innerHTML = SENS_DEFS.map(n => `
+      <div class="nerve-card sens-accent ${n.contra ? 'contra-sens hidden' : ''}" id="scard_${n.id}">
+        <div class="nerve-top">
+          <div class="nerve-name"><span>${n.label}</span></div>
+          <div class="badge-wrap" id="sbadge_${n.id}"><span class="badge b-gray">未入力</span></div>
+        </div>
+        <div class="num-grid">
+          <div class="num-cell">
+            <label><span>SNCV (m/s)</span><span class="lim" id="slim_${n.id}_scv"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="s_${n.id}_scv" oninput="evaluate()" placeholder="m/s" />
+          </div>
+          <div class="num-cell">
+            <label><span>SNAP AMP (μV)</span><span class="lim" id="slim_${n.id}_amp"></span></label>
+            <input type="number" step="0.1" inputmode="decimal" id="s_${n.id}_amp" oninput="evaluate()" placeholder="μV" />
+          </div>
+        </div>
+        <div class="chip-row">
+          <label class="toggle-chip"><input type="checkbox" id="s_${n.id}_nr" onchange="evaluate()" /> 導出不可 (NR)</label>
+          ${n.type === 'med' ? `<label class="toggle-chip"><input type="checkbox" id="s_${n.id}_cts" onchange="evaluate()" /> CTSあり(Sural sparing除外)</label>` : ''}
+        </div>
+        <div class="nerve-crit-log hidden" id="slog_${n.id}"></div>
+      </div>
+    `).join('');
+
+    updateLimitLabels();
+  }
+
+  function updateLimitLabels() {
+    const mn = getMotorNorms();
+    const sn = getSensNorms();
+    const lff = Number(document.getElementById('lffSelect').value);
+    const durCut = LFF_CUTOFFS[lff];
+
+    MOTOR_DEFS.forEach(n => {
+      const lim = mn[n.type];
+      document.getElementById(`lim_${n.id}_dml`).textContent  = `<${lim.dml}`;
+      document.getElementById(`lim_${n.id}_mcv`).textContent  = `>${lim.mcv}`;
+      document.getElementById(`lim_${n.id}_amp`).textContent  = `>${lim.amp}`;
+      document.getElementById(`lim_${n.id}_f`).textContent    = `<${lim.f}`;
+      document.getElementById(`lim_${n.id}_fp`).textContent   = `>${lim.fp}%`;
+      document.getElementById(`lim_${n.id}_ddur`).textContent = `≦${durCut[n.type]}`;
+    });
+
+    SENS_DEFS.forEach(n => {
+      const lim = sn[n.type];
+      document.getElementById(`slim_${n.id}_scv`).textContent = `>${lim.scv}`;
+      document.getElementById(`slim_${n.id}_amp`).textContent = `>${lim.amp}`;
+    });
+  }
+
+  function refreshLimitsAndEval() {
+    updateLimitLabels();
+    evaluate();
+  }
+
+  // ===== ナビゲーション制御 =====
+  function goTab(num) {
+    document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+    document.getElementById('tab-' + num).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.tab) === num);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function setNcsMode(mode) {
+    ncsMode = mode;
+    document.getElementById('modeNumericBtn').classList.toggle('active', mode === 'numeric');
+    document.getElementById('modeSimpleBtn').classList.toggle('active', mode === 'simple');
+    document.getElementById('ncsNumericView').classList.toggle('hidden', mode !== 'numeric');
+    document.getElementById('ncsSimpleView').classList.toggle('hidden', mode !== 'simple');
+    evaluate();
+  }
+
+  function setNcsSubTab(sub) {
+    ncsSubTab = sub;
+    document.getElementById('subMotorBtn').classList.toggle('active', sub === 'motor');
+    document.getElementById('subSensBtn').classList.toggle('active', sub === 'sensory');
+    document.getElementById('motorNumericSection').classList.toggle('hidden', sub !== 'motor');
+    document.getElementById('sensoryNumericSection').classList.toggle('hidden', sub !== 'sensory');
+  }
+
+  function toggleContra(kind) {
+    if (kind === 'motor') {
+      showContraMotor = !showContraMotor;
+      document.querySelectorAll('.contra-motor').forEach(el => el.classList.toggle('hidden', !showContraMotor));
+      document.getElementById('btnContraMotor').textContent = showContraMotor ? '－ 対側を隠す' : '＋ 対側4神経を追加';
+    } else {
+      showContraSens = !showContraSens;
+      document.querySelectorAll('.contra-sens').forEach(el => el.classList.toggle('hidden', !showContraSens));
+      document.getElementById('btnContraSens').textContent = showContraSens ? '－ 対側を隠す' : '＋ 対側を追加';
+    }
+    evaluate();
+  }
+
+  function getPhenotype() {
+    const r = document.querySelector('input[name="phenotype"]:checked');
+    return r ? r.value : 'typical';
+  }
+
+  function onPhenotypeChange() {
+    const p = getPhenotype();
+    document.getElementById('typicalChecklist').classList.toggle('hidden', p !== 'typical');
+    document.getElementById('s_pureSensBox').classList.toggle('hidden', p !== 'sensory');
+    evaluate();
+  }
+
+  function autoEvalCsf() {
+    const age = parseFloat(document.getElementById('patientAge').value);
+    const prot = parseFloat(document.getElementById('csfProtein').value);
+    const cells = parseFloat(document.getElementById('csfCells').value);
+    const note = document.getElementById('csfAutoNote');
+
+    if (isNaN(prot) && isNaN(cells)) {
+      note.textContent = '';
+      return;
+    }
+    const cutoff = (!isNaN(age) && age >= 50) ? 60 : 45;
+    const protHigh = !isNaN(prot) && prot > cutoff;
+    const cellOk = isNaN(cells) || cells < 10;
+
+    if (protHigh && cellOk) {
+      document.getElementById('sup_csf').checked = true;
+      note.innerHTML = `<span class="text-green">✓ 基準合致：陽性</span>（基準 &gt;${cutoff} mg/dL 超過・細胞数 &lt;10/μL）`;
+    } else if (!isNaN(cells) && cells >= 10) {
+      document.getElementById('sup_csf').checked = false;
+      note.innerHTML = `<span class="text-red">✕ 基準非合致：細胞数増加（${cells}/μL ≧10）</span>。感染・リンパ腫等を鑑別してください。`;
+    } else {
+      document.getElementById('sup_csf').checked = false;
+      note.innerHTML = `<span class="text-red">✕ 基準非合致：蛋白 ${isNaN(prot)?'-':prot} mg/dL（陽性には &gt;${cutoff} mg/dL 必要）</span>`;
+    }
+    evaluate();
+  }
+
+  function setInputClass(id, cls) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('val-match', 'val-miss');
+    if (cls) el.classList.add(cls);
+  }
+
+  // ===== 運動NCS数値自動判定（合致・非合致の個別詳細つき） =====
+  function computeNumericMotor() {
+    const norms = getMotorNorms();
+    const lff = Number(document.getElementById('lffSelect').value);
+    const durCut = LFF_CUTOFFS[lff];
+
+    const list = [];
+    let testedCount = 0;
+
+    MOTOR_DEFS.forEach(n => {
+      if (n.contra && !showContraMotor) return;
+      const lim = norms[n.type];
+      const dml  = parseFloat(document.getElementById(`m_${n.id}_dml`).value);
+      const mcv  = parseFloat(document.getElementById(`m_${n.id}_mcv`).value);
+      const damp = parseFloat(document.getElementById(`m_${n.id}_damp`).value);
+      const pamp = parseFloat(document.getElementById(`m_${n.id}_pamp`).value);
+      const fval = parseFloat(document.getElementById(`m_${n.id}_f`).value);
+      const fp   = parseFloat(document.getElementById(`m_${n.id}_fp`).value);
+      const ddur = parseFloat(document.getElementById(`m_${n.id}_ddur`).value);
+      const pdur = parseFloat(document.getElementById(`m_${n.id}_pdur`).value);
+      const fabs = document.getElementById(`m_${n.id}_fabs`).checked;
+      const cts  = n.type === 'med' && document.getElementById(`m_${n.id}_cts`).checked;
+      const erb  = n.limb === 'upper' && document.getElementById(`m_${n.id}_erb`).checked;
+
+      // リセット
+      ['dml','mcv','damp','pamp','f','fp','ddur','pdur'].forEach(k => setInputClass(`m_${n.id}_${k}`, ''));
+
+      const hasInput = !isNaN(dml) || !isNaN(mcv) || !isNaN(damp) || !isNaN(pamp) || !isNaN(fval) || !isNaN(fp) || !isNaN(ddur) || !isNaN(pdur) || fabs;
+      if (hasInput) testedCount++;
+
+      const params = { a:false, b:false, c:false, d:false, e:false, f:false, g:false };
+      const matchLogs = [];
+      const missLogs = [];
+      let nonDemyelAbn = false;
+      let fpLow = false;
+
+      // (a) DL ≧ +50% ULN
+      const dmlCut = fmt2(lim.dml * 1.5);
+      if (!isNaN(dml)) {
+        if (cts) {
+          missLogs.push(`DL ${dml}ms（CTSのため脱髄評価除外）`);
+        } else if (dml >= lim.dml * 1.5) {
+          params.a = true;
+          setInputClass(`m_${n.id}_dml`, 'val-match');
+          matchLogs.push(`(a)DL ${dml}≧${dmlCut}ms`);
+        } else if (dml >= lim.dml) {
+          nonDemyelAbn = true;
+          setInputClass(`m_${n.id}_dml`, 'val-miss');
+          missLogs.push(`DL ${dml}ms（施設異常だが脱髄基準≧${dmlCut}msに非合致）`);
+        }
+      }
+
+      // (b) MNCV ≦ 70% LLN
+      const mcvCut = fmt1(lim.mcv * 0.7);
+      if (!isNaN(mcv)) {
+        if (mcv <= lim.mcv * 0.7) {
+          params.b = true;
+          setInputClass(`m_${n.id}_mcv`, 'val-match');
+          matchLogs.push(`(b)MCV ${mcv}≦${mcvCut}m/s`);
+        } else if (mcv <= lim.mcv) {
+          nonDemyelAbn = true;
+          setInputClass(`m_${n.id}_mcv`, 'val-miss');
+          missLogs.push(`MCV ${mcv}m/s（施設異常だが脱髄基準≦${mcvCut}m/sに非合致）`);
+        }
+      }
+
+      // 振幅
+      const ampKnown = !isNaN(damp);
+      if (ampKnown && damp <= lim.amp) {
+        nonDemyelAbn = true;
+        setInputClass(`m_${n.id}_damp`, 'val-miss');
+      }
+      const ampGe20 = !ampKnown || (damp >= lim.amp * 0.2);
+      const ampLt80 = ampKnown && (damp < lim.amp * 0.8);
+
+      // (c) F波潜時
+      if (!isNaN(fval) && !fabs) {
+        const mult = ampLt80 ? 1.5 : 1.2;
+        const fCut = fmt1(lim.f * mult);
+        if (fval >= lim.f * mult) {
+          params.c = true;
+          setInputClass(`m_${n.id}_f`, 'val-match');
+          matchLogs.push(`(c)F波 ${fval}≧${fCut}ms`);
+        } else if (fval >= lim.f) {
+          nonDemyelAbn = true;
+          setInputClass(`m_${n.id}_f`, 'val-miss');
+          missLogs.push(`F波 ${fval}ms（施設異常だが脱髄基準≧${fCut}msに非合致）`);
+        }
+      }
+
+      // F出現率
+      if (!isNaN(fp) && fp <= lim.fp) {
+        fpLow = true;
+        nonDemyelAbn = true;
+        setInputClass(`m_${n.id}_fp`, 'val-miss');
+        missLogs.push(`F出現率 ${fp}%（施設基準>${lim.fp}%未満・脱髄基準単独非合致）`);
+      }
+
+      // (d) F波消失
+      if (fabs) {
+        if (ampGe20) {
+          params.d = true;
+          matchLogs.push(`(d)F波消失（CMAP≧20%LLN）`);
+        } else {
+          nonDemyelAbn = true;
+          missLogs.push(`F波消失（遠位CMAP<20%LLN[${fmt2(lim.amp*0.2)}mV]のため脱髄基準非合致）`);
+        }
+      }
+
+      // (e) 伝導ブロック
+      if (!isNaN(damp) && damp > 0 && !isNaN(pamp)) {
+        const dropPct = Math.round(((damp - pamp) / damp) * 100);
+        const reqPct = erb ? 50 : 30;
+        if (n.type === 'tib') {
+          if (dropPct >= 30) missLogs.push(`AMP低下${dropPct}%（脛骨神経はCB評価対象外）`);
+        } else if (!ampGe20) {
+          if (dropPct >= reqPct) {
+            setInputClass(`m_${n.id}_pamp`, 'val-miss');
+            missLogs.push(`AMP低下${dropPct}%（遠位CMAP<20%LLNのためCB非合致）`);
+          }
+        } else if ((damp - pamp) / damp >= (erb ? 0.5 : 0.3)) {
+          params.e = true;
+          setInputClass(`m_${n.id}_pamp`, 'val-match');
+          matchLogs.push(`(e)CB ${dropPct}%低下（≧${reqPct}%）`);
+        } else if (dropPct >= 15) {
+          setInputClass(`m_${n.id}_pamp`, 'val-miss');
+          missLogs.push(`AMP低下${dropPct}%（CB基準≧${reqPct}%に非合致）`);
+        }
+      }
+
+      // (f) 時間的分散
+      if (!isNaN(ddur) && ddur > 0 && !isNaN(pdur)) {
+        const incPct = Math.round(((pdur - ddur) / ddur) * 100);
+        const isTd = n.type === 'tib' ? ((pdur - ddur) / ddur >= 1.0) : ((pdur - ddur) / ddur > 0.3);
+        if (isTd) {
+          params.f = true;
+          setInputClass(`m_${n.id}_pdur`, 'val-match');
+          matchLogs.push(`(f)TD +${incPct}%（${n.type==='tib'?'≧100%':'>30%'}）`);
+        } else if (incPct > 15) {
+          setInputClass(`m_${n.id}_pdur`, 'val-miss');
+          missLogs.push(`持続時間+${incPct}%（TD基準${n.type==='tib'?'≧100%':'>30%'}に非合致）`);
+        }
+      }
+
+      // (g) 遠位CMAP持続時間延長
+      if (!isNaN(ddur)) {
+        if (ddur > durCut[n.type]) {
+          params.g = true;
+          setInputClass(`m_${n.id}_ddur`, 'val-match');
+          matchLogs.push(`(g)遠位持続 ${ddur}>${durCut[n.type]}ms`);
+        }
+      }
+
+      const activeKeys = Object.keys(params).filter(k => params[k]);
+      const anyDemyel = activeKeys.length > 0;
+      const anyNonFabs = activeKeys.some(k => k !== 'd');
+
+      // バッジ描画
+      const bEl = document.getElementById(`mbadge_${n.id}`);
+      if (!hasInput) {
+        bEl.innerHTML = `<span class="badge b-gray">未入力</span>`;
+      } else if (anyDemyel) {
+        const lbl = { a:'(a)DL', b:'(b)MCV', c:'(c)F延長', d:'(d)F消失', e:'(e)CB', f:'(f)TD', g:'(g)持続延長' };
+        bEl.innerHTML = activeKeys.map(k => `<span class="badge b-green">${lbl[k]}</span>`).join('');
+      } else if (nonDemyelAbn) {
+        bEl.innerHTML = `<span class="badge b-red">脱髄基準非合致</span>`;
+      } else {
+        bEl.innerHTML = `<span class="badge b-blue">正常</span>`;
+      }
+
+      // カード下部の合致/非合致ログ描画
+      const logEl = document.getElementById(`mlog_${n.id}`);
+      if (matchLogs.length === 0 && missLogs.length === 0) {
+        logEl.classList.add('hidden');
+        logEl.innerHTML = '';
+      } else {
+        logEl.classList.remove('hidden');
+        const parts = [];
+        if (matchLogs.length) parts.push(`<div class="log-match">✓ 脱髄合致：${matchLogs.join('、')}</div>`);
+        if (missLogs.length)  parts.push(`<div class="log-miss">✕ 基準非合致：${missLogs.join('、')}</div>`);
+        logEl.innerHTML = parts.join('');
+      }
+
+      list.push({
+        ...n, hasInput, params, anyDemyel, anyNonFabs, nonDemyelAbn,
+        dampGe1mV: isNaN(damp) || damp >= 1.0,
+        matchLogs, missLogs
+      });
+    });
+
+    function evalGroup(sub) {
+      const cnt = k => sub.filter(r => r.params[k]).length;
+      const otherDemyel = ids => sub.some(r => !ids.includes(r.id) && r.anyDemyel);
+      const otherNonFabs = ids => sub.some(r => !ids.includes(r.id) && r.anyNonFabs);
+      const reasons = [];
+
+      if (cnt('a') >= 2) reasons.push('(a)DL延長≧2神経');
+      if (cnt('b') >= 2) reasons.push('(b)MCV低下≧2神経');
+      if (cnt('c') >= 2) reasons.push('(c)F波延長≧2神経');
+
+      const dList = sub.filter(r => r.params.d);
+      if (dList.length >= 2) {
+        const dIds = dList.map(r => r.id);
+        const hasOther = sub.some(r => (!dIds.includes(r.id) && r.anyDemyel) || (dIds.includes(r.id) && r.anyNonFabs && otherDemyel([r.id])));
+        if (hasOther) reasons.push('(d)F波消失≧2神経＋他脱髄所見');
+      }
+
+      const eList = sub.filter(r => r.params.e);
+      if (eList.length >= 2) reasons.push('(e)伝導ブロック≧2神経');
+      else if (eList.length === 1 && otherNonFabs([eList[0].id])) reasons.push('(e)伝導ブロック1神経＋他脱髄所見');
+
+      if (cnt('f') >= 2) reasons.push('(f)時間的分散≧2神経');
+
+      const gList = sub.filter(r => r.params.g);
+      if (gList.length >= 1 && gList.some(g => otherDemyel([g.id]))) reasons.push('(g)遠位CMAP持続延長＋他脱髄所見');
+
+      const isStrong = reasons.length > 0;
+      const weakList = sub.filter(r => r.params.a || r.params.b || r.params.c || r.params.e || r.params.f || r.params.g);
+      const isWeak = !isStrong && weakList.length >= 1;
+      const demyelNerves = sub.filter(r => r.anyDemyel).map(r => `${r.side}${r.type.toUpperCase()}`);
+      return { isStrong, isWeak, reasons, demyelCount: demyelNerves.length, demyelNerves };
+    }
+
+    const allE = evalGroup(list);
+    const upE  = evalGroup(list.filter(r => r.limb === 'upper'));
+    const loE  = evalGroup(list.filter(r => r.limb === 'lower'));
+    const abnCount = list.filter(r => r.anyDemyel || r.nonDemyelAbn).length;
+    const all4Norm = testedCount >= 4 && abnCount === 0;
+    const upperGe1mV = list.filter(r => r.limb === 'upper' && r.anyDemyel && r.dampGe1mV).length;
+
+    let motorLevel = 'insufficient';
+    if (allE.isStrong) motorLevel = 'strong';
+    else if (allE.isWeak) motorLevel = 'weak';
+    else if (abnCount > 0) motorLevel = 'abn_nondemyel';
+    else if (all4Norm) motorLevel = 'normal4';
+
+    const bar = document.getElementById('motorNumericSummary');
+    if (testedCount === 0) {
+      bar.innerHTML = '各神経の測定値を入力すると、脱髄基準(a)〜(g)の合致／非合致を自動計算します。';
+    } else if (allE.isStrong) {
+      bar.innerHTML = `<span class="text-green">✓ 脱髄を強く支持（Strongly）</span><br>${allE.reasons.join(' / ')}（上肢:${upE.demyelCount}・下肢:${loE.demyelCount}）`;
+    } else if (allE.isWeak) {
+      bar.innerHTML = `<strong>脱髄を弱く支持（Weakly：1神経のみ）</strong><br><span class="text-red">✕ 確定基準（2神経以上）にはあと1神経不足</span>`;
+    } else if (abnCount > 0) {
+      bar.innerHTML = `<span class="text-red">✕ 運動脱髄基準に非合致</span>（非脱髄異常 ${abnCount}神経のみ）`;
+    } else if (all4Norm) {
+      bar.innerHTML = `<strong>運動伝導正常（${testedCount}神経すべて正常）</strong>`;
+    } else {
+      bar.innerHTML = `現在 ${testedCount} 神経入力済（正常範囲）<br><span class="text-red">✕ 脱髄所見なし（4神経以上の入力を推奨）</span>`;
+    }
+
+    return {
+      motorLevel,
+      upperStrong: upE.isStrong,
+      upperDemyelCount: upE.demyelCount,
+      lowerStrong: loE.isStrong,
+      lowerDemyelCount: loE.demyelCount,
+      upperGe1mV,
+      abnCount,
+      all4Norm,
+      reasonsStrong: allE.reasons,
+      demyelNerves: allE.demyelNerves,
+      testedCount
+    };
+  }
+
+  // ===== 感覚NCS数値自動判定 =====
+  function computeNumericSensory() {
+    const norms = getSensNorms();
+    const pheno = getPhenotype();
+    const needNormal = (pheno === 'motor');
+
+    let testedCount = 0;
+    let abnCount = 0;
+    let scvDemyelCount = 0;
+    const testedTypes = new Set();
+    const abnNerveLabels = [];
+    let suralNormal = false;
+    let medOrRadAbnNonCts = false;
+
+    SENS_DEFS.forEach(n => {
+      if (n.contra && !showContraSens) return;
+      const lim = norms[n.type];
+      const scv = parseFloat(document.getElementById(`s_${n.id}_scv`).value);
+      const amp = parseFloat(document.getElementById(`s_${n.id}_amp`).value);
+      const nr  = document.getElementById(`s_${n.id}_nr`).checked;
+      const cts = n.type === 'med' && document.getElementById(`s_${n.id}_cts`).checked;
+
+      setInputClass(`s_${n.id}_scv`, '');
+      setInputClass(`s_${n.id}_amp`, '');
+
+      const hasInput = !isNaN(scv) || !isNaN(amp) || nr;
+      const bEl = document.getElementById(`sbadge_${n.id}`);
+      const logEl = document.getElementById(`slog_${n.id}`);
+
+      if (!hasInput) {
+        bEl.innerHTML = `<span class="badge b-gray">未入力</span>`;
+        logEl.classList.add('hidden');
+        return;
+      }
+
+      testedCount++;
+      testedTypes.add(n.type);
+
+      const ampAbn = nr || (!isNaN(amp) && amp <= lim.amp);
+      const scvAbn = nr || (!isNaN(scv) && scv <= lim.scv);
+      const isAbn = ampAbn || scvAbn;
+      if (isAbn) {
+        abnCount++;
+        abnNerveLabels.push(`${n.side}${n.type.toUpperCase()}`);
+      }
+
+      // 感覚脱髄基準(a)
+      let isScvDemyel = false;
+      let scvCutVal = fmt1(lim.scv * 0.8);
+      if (!nr && !isNaN(scv)) {
+        const ampLt80 = !isNaN(amp) && (amp < lim.amp * 0.8);
+        scvCutVal = fmt1(ampLt80 ? lim.scv * 0.7 : lim.scv * 0.8);
+        if (scv < scvCutVal) {
+          isScvDemyel = true;
+          scvDemyelCount++;
+        }
+      }
+
+      if (n.type === 'sur' && !nr && !isNaN(amp) && amp > lim.amp) suralNormal = true;
+      if ((n.type === 'med' && !cts) || n.type === 'rad') {
+        if (nr || (!isNaN(amp) && amp <= lim.amp)) medOrRadAbnNonCts = true;
+      }
+
+      // 入力枠のハイライト（運動型は正常が基準合致、それ以外は異常がCIDP感覚異常基準に合致）
+      if (!isNaN(scv)) setInputClass(`s_${n.id}_scv`, needNormal ? (scvAbn ? 'val-miss' : 'val-match') : (scvAbn ? 'val-match' : ''));
+      if (!isNaN(amp)) setInputClass(`s_${n.id}_amp`, needNormal ? (ampAbn ? 'val-miss' : 'val-match') : (ampAbn ? 'val-match' : ''));
+
+      // バッジとログ
+      if (nr) {
+        bEl.innerHTML = `<span class="badge ${needNormal?'b-red':'b-green'}">導出不可(NR)</span>`;
+      } else if (isScvDemyel) {
+        bEl.innerHTML = `<span class="badge b-green">SCV脱髄合致</span>`;
+      } else if (isAbn) {
+        bEl.innerHTML = `<span class="badge ${needNormal?'b-red':'b-green'}">感覚異常(+)</span>`;
+      } else {
+        bEl.innerHTML = `<span class="badge ${needNormal?'b-green':'b-blue'}">正常</span>`;
+      }
+
+      const logs = [];
+      if (nr) {
+        logs.push(`<div class="${needNormal?'log-miss':'log-match'}">${needNormal?'✕ 運動型基準非合致':'✓ 感覚異常基準合致'}：SNAP導出不可(NR)</div>`);
+      } else if (isAbn) {
+        const det = [scvAbn ? `SNCV ${scv}≦${lim.scv}` : '', ampAbn ? `AMP ${amp}≦${lim.amp}` : ''].filter(Boolean).join('・');
+        logs.push(`<div class="${needNormal?'log-miss':'log-match'}">${needNormal?'✕ 純粋運動型基準に非合致（無症候性異常）':'✓ 感覚異常基準に合致'}：${det}</div>`);
+        if (pheno === 'sensory' && !isScvDemyel && !isNaN(scv)) {
+          logs.push(`<div class="log-miss">✕ 感覚脱髄基準(a)に非合致：SNCV ${scv}（&lt;${scvCutVal}m/s必要）</div>`);
+        }
+      } else {
+        logs.push(`<div class="${needNormal?'log-match':'log-miss'}">${needNormal?'✓ 運動型基準に合致（正常）':'✕ 感覚異常基準に非合致（正常範囲）'}</div>`);
+      }
+      logEl.classList.remove('hidden');
+      logEl.innerHTML = logs.join('');
+    });
+
+    const suralSparing = suralNormal && medOrRadAbnNonCts;
+    const pureSensDemyel = (scvDemyelCount >= 2) || suralSparing;
+    const all4Norm = (testedTypes.size >= 4) && (abnCount === 0);
+
+    let sensCode = '0_less4';
+    if (abnCount >= 2) sensCode = '2';
+    else if (abnCount === 1) sensCode = '1';
+    else if (all4Norm) sensCode = '0_4norm';
+
+    const bar = document.getElementById('sensNumericSummary');
+    if (testedCount === 0) {
+      bar.innerHTML = 'Median / Ulnar / Sural / Radial の値を入力すると自動判定されます。';
+    } else {
+      const spTxt = suralSparing ? ' / <strong class="text-green">Sural sparing(+)</strong>' : '';
+      const scvTxt = scvDemyelCount >= 2 ? ` / <strong class="text-green">SCV脱髄(${scvDemyelCount}神経)</strong>` : '';
+      const warnTxt = (!needNormal && abnCount < 2) ? `<br><span class="text-red">✕ 標準基準（2神経以上の感覚異常）に非合致（現在${abnCount}神経）</span>` : '';
+      bar.innerHTML = `<strong>感覚異常：${abnCount}神経</strong>（検査済 ${testedCount}神経）${all4Norm ? ' → 4神経正常' : ''}${spTxt}${scvTxt}${warnTxt}`;
+    }
+
+    return { sensCode, abnCount, abnNerveLabels, all4Norm, pureSensDemyel, suralSparing, scvDemyelCount, testedCount };
+  }
+
+  // ===== メイン診断評価 & 合致/非合致チェックリスト生成 =====
+  function evaluate() {
+    // 選択肢ハイライト
+    document.querySelectorAll('.choice-card').forEach(card => {
+      const inp = card.querySelector('input');
+      if (!inp) return;
+      card.classList.remove('checked', 'danger-checked', 'warn-checked', 'unmet-required');
+      const reqMsg = card.querySelector('.req-msg');
+      if (reqMsg) reqMsg.classList.add('hidden');
+
+      if (inp.checked) {
+        if (inp.classList.contains('excl-item')) card.classList.add('danger-checked');
+        else if (inp.classList.contains('rf-item')) card.classList.add('warn-checked');
+        else card.classList.add('checked');
+      } else if (card.classList.contains('req-typ')) {
+        card.classList.add('unmet-required');
+        if (reqMsg) reqMsg.classList.remove('hidden');
+      }
+    });
+    document.querySelectorAll('.toggle-chip').forEach(ch => {
+      const inp = ch.querySelector('input');
+      if (inp) ch.classList.toggle('on', inp.checked);
+    });
+
+    const age = document.getElementById('patientAge').value;
+    const course = document.getElementById('diseaseCourse').value;
+    const pheno = getPhenotype();
+
+    // 経過アラート（Tab 1）
+    const courseOk = (course === 'chronic' || course === 'acidp');
+    document.getElementById('courseMissAlert').classList.toggle('hidden', courseOk);
+
+    // 1. 臨床基準詳細
+    const typC1 = document.getElementById('typ_sym_weak').checked;
+    const typC2 = document.getElementById('typ_sens_2limb').checked;
+    const typC3 = document.getElementById('typ_dtr').checked;
+    const typMissing = [];
+    if (pheno === 'typical') {
+      if (!typC1) typMissing.push('対称性近位・遠位筋力低下');
+      if (!typC2) typMissing.push('2肢以上の感覚障害');
+      if (!typC3) typMissing.push('全四肢腱反射低下/消失');
+    }
+    const phenoClinicalOk = (pheno !== 'typical') || (typMissing.length === 0);
+    const clinicalMet = courseOk && phenoClinicalOk;
+    const clinicalNote = course === 'acidp' ? '急性発症CIDP(A-CIDP)疑い' : (course === 'chronic' ? '≧8週 進行/再発性' : '8週未満単相性(非合致)');
+
+    // 2. 除外 & Red Flags
+    const exclusions = Array.from(document.querySelectorAll('.excl-item:checked')).map(e => e.value);
+    const redFlags = Array.from(document.querySelectorAll('.rf-item:checked')).map(e => e.value);
+
+    // 3. 電気診断
+    let mcs, scs;
+    if (ncsMode === 'numeric') {
+      mcs = computeNumericMotor();
+      scs = computeNumericSensory();
+    } else {
+      const lvl = document.getElementById('s_motorLevel').value;
+      const dist = document.getElementById('s_limbDist').value;
+      const abnN = Number(document.getElementById('s_motorAbnCount').value);
+      document.getElementById('s_upperLowerBox').classList.toggle('hidden', lvl === 'abn_nondemyel' || lvl === 'normal4');
+      document.getElementById('s_abnCountBox').classList.toggle('hidden', lvl !== 'abn_nondemyel');
+      mcs = {
+        motorLevel: lvl,
+        simpleDist: dist,
+        upperStrong: lvl === 'strong' && dist === 'upper2',
+        upperDemyelCount: (lvl === 'strong' && dist === 'upper2') ? 2 : ((lvl === 'weak' && (dist==='upper1'||dist==='upper2')) || (lvl==='strong' && dist==='mixed2') ? 1 : 0),
+        lowerStrong: lvl === 'strong' && dist === 'lower2only',
+        lowerDemyelCount: (lvl === 'strong' && dist === 'lower2only') ? 2 : (dist === 'lower1' ? 1 : 0),
+        upperGe1mV: 2,
+        abnCount: lvl === 'abn_nondemyel' ? abnN : (lvl === 'strong' ? 2 : (lvl === 'weak' ? 1 : 0)),
+        all4Norm: lvl === 'normal4',
+        reasonsStrong: lvl === 'strong' ? ['簡易入力:2神経以上'] : [],
+        demyelNerves: []
+      };
+      const sVal = document.getElementById('s_sensoryAbn').value;
+      scs = {
+        sensCode: sVal,
+        abnCount: sVal === '2' ? 2 : (sVal === '1' ? 1 : 0),
+        abnNerveLabels: [],
+        all4Norm: sVal === '0_4norm',
+        pureSensDemyel: document.getElementById('s_sensDemyelScv').checked || document.getElementById('s_sensDemyelSural').checked,
+        suralSparing: document.getElementById('s_sensDemyelSural').checked,
+        testedCount: 4
+      };
+    }
+
+    const sensAbn2 = scs.sensCode === '2';
+    const sensAbn1 = scs.sensCode === '1';
+    const sens4Norm = scs.sensCode === '0_4norm';
+
+    // 4. 支持基準
+    const supTx = document.getElementById('sup_tx').checked;
+    const supUs = document.getElementById('sup_us').checked;
+    const supMri = document.getElementById('sup_mri').checked;
+    const supImg = supUs || supMri;
+    const supCsf = document.getElementById('sup_csf').checked;
+    const supBio = document.getElementById('sup_biopsy').checked;
+
+    const supList = [];
+    const supMissing = [];
+    if (supTx) supList.push('治療反応性'); else supMissing.push('治療反応性');
+    if (supImg) supList.push(`画像(${[supUs?'US':'', supMri?'MRI':''].filter(Boolean).join('+')})`); else supMissing.push('画像(US/MRI)');
+    if (supCsf) supList.push('CSF蛋白細胞解離'); else supMissing.push('CSF');
+    if (supBio) supList.push('神経生検'); else supMissing.push('神経生検');
+
+    const supCount = supList.length;
+    const otherSupExclTx = (supImg ? 1 : 0) + (supCsf ? 1 : 0) + (supBio ? 1 : 0);
+
+    const b4 = document.getElementById('supBadgeTab4');
+    b4.textContent = `${supCount}/4`;
+    b4.className = 'badge ' + (supCount >= 2 ? 'b-green' : (supCount === 1 ? 'b-amber' : 'b-gray'));
+
+    // ===== 基準別の合致/非合致アイテム構築 =====
+    const criteria = [];
+
+    // 項目1: 経過期間
+    criteria.push({
+      name: '① 経過期間基準（≧8週間）',
+      match: courseOk,
+      detail: courseOk
+        ? (course === 'acidp' ? '急性発症CIDP（A-CIDP）疑い経過（8週以降の進行または3回以上のTRFを確認）' : '8週間以上の進行性または再発・寛解性の経過を満たす')
+        : '8週間未満の単相性経過のためCIDP基準に非合致（GBS等を検討）'
+    });
+
+    // 項目2: 臨床表現型
+    criteria.push({
+      name: `② 臨床所見（${PHENO_NAMES[pheno]}）`,
+      match: phenoClinicalOk,
+      detail: phenoClinicalOk
+        ? `${PHENO_NAMES[pheno]}の臨床像に合致`
+        : `必須所見が不足：${typMissing.join('、')} が未チェック`
+    });
+
+    // 項目3: 除外診断
+    criteria.push({
+      name: '③ 除外疾患の否定',
+      match: exclusions.length === 0,
+      detail: exclusions.length === 0
+        ? '自己免疫性ノドパチー・抗MAG・POEMS・MMN等の除外疾患に該当なし'
+        : `除外疾患に該当：${exclusions.join('、')}`
+    });
+
+    // ===== 病型ごとの最終判定＋運動NCS/感覚NCS/支持基準の合致判定 =====
+    let status = 'notmet';
+    let title = 'CIDP 基準未達（No CIDP）';
+    let detail = '';
+    let finalSubtype = PHENO_NAMES[pheno];
+    const advices = [];
+
+    let motorCrit = { name: '④ 運動神経伝導基準（Table 2）', match: false, detail: '' };
+    let sensCrit  = { name: '⑤ 感覚神経伝導基準（Table 3）', match: false, detail: '' };
+    let supCrit   = { name: '⑥ 支持基準（昇格・補助判定）', match: true,  detail: '' };
+
+    const motorNerveInfo = mcs.demyelNerves && mcs.demyelNerves.length ? `［${mcs.demyelNerves.join(', ')}］` : '';
+    const sensNerveInfo  = scs.abnNerveLabels && scs.abnNerveLabels.length ? `［${scs.abnNerveLabels.join(', ')}］` : '';
+
+    if (pheno === 'typical') {
+      if (mcs.motorLevel === 'strong') {
+        motorCrit.match = true;
+        motorCrit.detail = `脱髄を強く支持（2神経以上等）に合致 ${motorNerveInfo} ${mcs.reasonsStrong.join(' / ')}`;
+      } else if (mcs.motorLevel === 'weak') {
+        motorCrit.match = false;
+        motorCrit.detail = `1神経のみ脱髄基準合致 ${motorNerveInfo}（確定基準「2神経以上」には非合致：あと1神経または支持基準2項目が必要）`;
+      } else if (mcs.motorLevel === 'abn_nondemyel') {
+        motorCrit.match = false;
+        motorCrit.detail = `脱髄基準(a)〜(g)に非合致（非脱髄性の運動異常 ${mcs.abnCount}神経のみ）`;
+      } else {
+        motorCrit.match = false;
+        motorCrit.detail = '運動脱髄所見なし（脱髄基準に非合致）';
+      }
+
+      sensCrit.match = sensAbn2;
+      sensCrit.detail = sensAbn2
+        ? `2神経以上の感覚伝導異常に合致（${scs.abnCount}神経 ${sensNerveInfo}）`
+        : `感覚伝導異常が2神経未満（現在 ${scs.abnCount}神経：2022 Erratumにより2神経以上が必須）`;
+
+      if (mcs.motorLevel === 'strong') {
+        supCrit.match = true;
+        supCrit.detail = `運動2神経以上達成のため昇格不要（現在 ${supCount}/4項目：${supList.length ? supList.join('・') : '未入力'}）`;
+      } else if (mcs.motorLevel === 'weak') {
+        supCrit.match = supCount >= 2;
+        supCrit.detail = supCount >= 2
+          ? `支持基準 ${supCount}/4項目（${supList.join('・')}）により確定レベルへ昇格`
+          : `現在 ${supCount}/4項目（${supList.length ? supList.join('・') : 'なし'}）→ 確定昇格にはあと ${2 - supCount} 項目不足`;
+      } else {
+        const koskiOk = (mcs.motorLevel === 'abn_nondemyel' && supTx && otherSupExclTx >= 1);
+        supCrit.match = koskiOk;
+        supCrit.detail = koskiOk
+          ? `治療反応性＋他支持基準${otherSupExclTx}項目に合致（Possible typical CIDPルート適用）`
+          : `電気診断未達ルート（Possible）には「客観的治療反応性」＋「他支持基準1項目以上」が必要（不足：${!supTx ? '治療反応性' : ''}${(!supTx && otherSupExclTx<1)?'・':''}${otherSupExclTx<1 ? '他支持基準1項目' : ''}）`;
+      }
+
+      // 最終判定
+      if (mcs.motorLevel === 'strong' && sensAbn2) {
+        status = 'confirmed'; title = '典型的CIDP（Typical CIDP）';
+        detail = '臨床基準＋運動脱髄基準（強く支持）＋感覚伝導異常（2神経以上）をすべて達成。';
+      } else if (mcs.motorLevel === 'weak' && sensAbn2) {
+        if (supCount >= 2) { status = 'confirmed'; title = '典型的CIDP（Typical CIDP）'; detail = `Possible typical CIDP＋支持基準${supCount}項目で確定レベルへ昇格。`; }
+        else { status = 'possible'; title = 'Possible 典型的CIDP'; detail = `運動1神経脱髄＋感覚2神経異常。支持基準あと${2 - supCount}項目で確定可能。`; }
+      } else if (mcs.motorLevel === 'abn_nondemyel' && sensAbn2 && supTx && otherSupExclTx >= 1) {
+        status = 'possible'; title = 'Possible 典型的CIDP（治療反応性ルート）';
+        detail = '運動脱髄基準未達ですが、典型的臨床像＋運動異常＋感覚2神経異常＋治療反応性＋他支持基準を満たします（上限Possible）。';
+      } else {
+        status = 'notmet'; title = 'CIDP 基準未達（No CIDP）';
+        detail = '下記の赤字（非合致）項目が不足しています。';
+      }
+    }
+
+    else if (pheno === 'distal') {
+      const isUp2 = ncsMode === 'numeric' ? mcs.upperStrong : (mcs.motorLevel === 'strong' && mcs.simpleDist === 'upper2');
+      const isUp1 = ncsMode === 'numeric' ? (mcs.upperDemyelCount === 1 && !mcs.upperStrong) : ((mcs.motorLevel === 'weak' && (mcs.simpleDist === 'upper1' || mcs.simpleDist === 'upper2')) || (mcs.motorLevel === 'strong' && mcs.simpleDist === 'mixed2'));
+      const isLo2Only = ncsMode === 'numeric' ? (mcs.lowerStrong && mcs.upperDemyelCount === 0) : (mcs.motorLevel === 'strong' && mcs.simpleDist === 'lower2only');
+
+      if (isUp2) {
+        motorCrit.match = true;
+        motorCrit.detail = `上肢2神経以上の運動脱髄基準に合致 ${motorNerveInfo}`;
+      } else if (isUp1) {
+        motorCrit.match = false;
+        motorCrit.detail = `上肢1神経のみ脱髄合致 ${motorNerveInfo}（確定基準「上肢2神経以上」にはあと1本不足／支持基準2項目で昇格可）`;
+      } else if (isLo2Only) {
+        motorCrit.match = false;
+        motorCrit.detail = `下肢2神経のみで脱髄合致 ${motorNerveInfo}（上肢神経での脱髄基準に非合致のためPossible上限）`;
+      } else {
+        motorCrit.match = false;
+        motorCrit.detail = '上肢1神経以上または下肢2神経の運動脱髄基準に非合致';
+      }
+
+      sensCrit.match = sensAbn2;
+      sensCrit.detail = sensAbn2
+        ? `2神経以上の感覚伝導異常に合致（${scs.abnCount}神経 ${sensNerveInfo}）`
+        : `感覚伝導異常が2神経未満（現在 ${scs.abnCount}神経：2神経以上が必須）`;
+
+      if (isUp2) {
+        supCrit.match = true; supCrit.detail = `上肢2神経達成のため昇格不要（支持基準 ${supCount}/4）`;
+      } else if (isUp1) {
+        supCrit.match = supCount >= 2;
+        supCrit.detail = supCount >= 2 ? `支持基準 ${supCount}/4項目によりDistal CIDPへ昇格` : `現在 ${supCount}/4項目（確定昇格にはあと ${2 - supCount} 項目不足）`;
+      } else if (isLo2Only) {
+        supCrit.match = false;
+        supCrit.detail = `下肢のみルートは支持基準（現在 ${supCount}/4）による確定昇格不可（Possible上限）`;
+      } else {
+        supCrit.match = false;
+        supCrit.detail = `現在 ${supCount}/4項目（まず運動・感覚NCS基準の達成が必要）`;
+      }
+
+      if (isUp2 && sensAbn2) { status = 'confirmed'; title = '遠位型CIDP（Distal CIDP）'; detail = '上肢2神経以上の運動脱髄＋感覚2神経異常を達成。'; }
+      else if (isUp1 && sensAbn2 && supCount >= 2) { status = 'confirmed'; title = '遠位型CIDP（Distal CIDP）'; detail = `上肢1神経脱髄＋支持基準${supCount}項目で確定へ昇格。`; }
+      else if (isUp1 && sensAbn2) { status = 'possible'; title = 'Possible 遠位型CIDP'; detail = '上肢1神経脱髄＋感覚2神経異常。支持基準2項目で昇格可。'; }
+      else if (isLo2Only && sensAbn2) { status = 'possible'; title = 'Possible 遠位型CIDP（上限）'; detail = '下肢2神経のみのためPossible止まり（上肢脱髄が非合致）。'; }
+      else { status = 'notmet'; title = '遠位型CIDP 基準未達'; detail = '下記の赤字（非合致）項目を確認してください。'; }
+      advices.push({ type: 'alert', title: '遠位型CIDPの必須鑑別', items: ['IgM M蛋白の有無と<strong>抗MAG抗体</strong>を必ず確認してください。'] });
+    }
+
+    else if (pheno === 'multifocal') {
+      motorCrit.match = mcs.motorLevel === 'strong';
+      motorCrit.detail = mcs.motorLevel === 'strong'
+        ? `2神経以上の運動脱髄基準に合致 ${motorNerveInfo}`
+        : (mcs.motorLevel === 'weak' ? `1神経のみ脱髄合致 ${motorNerveInfo}（確定基準2神経にはあと1本不足）` : '運動脱髄基準に非合致');
+
+      sensCrit.match = sensAbn2;
+      sensCrit.detail = sensAbn2 ? `障害肢の2神経以上の感覚異常に合致（${scs.abnCount}神経）` : `感覚異常が2神経未満（現在 ${scs.abnCount}神経）`;
+
+      supCrit.match = (mcs.motorLevel === 'strong') || (mcs.motorLevel === 'weak' && supCount >= 2);
+      supCrit.detail = mcs.motorLevel === 'strong' ? `昇格不要（支持基準 ${supCount}/4）` : (supCount >= 2 ? `支持基準 ${supCount}/4項目で確定へ昇格` : `現在 ${supCount}/4項目（昇格にはあと ${2 - supCount} 項目不足）`);
+
+      if (mcs.motorLevel === 'strong' && sensAbn2) { status = 'confirmed'; title = '多巣性CIDP（Multifocal CIDP）'; detail = '臨床＋運動2神経以上脱髄＋感覚2神経以上異常を達成。'; }
+      else if (mcs.motorLevel === 'weak' && sensAbn2 && supCount >= 2) { status = 'confirmed'; title = '多巣性CIDP（Multifocal CIDP）'; detail = `支持基準${supCount}項目により確定へ昇格。`; }
+      else if (mcs.motorLevel === 'weak' && sensAbn2) { status = 'possible'; title = 'Possible 多巣性CIDP'; detail = '運動1神経脱髄＋感覚2神経異常。支持基準2項目で昇格可。'; }
+      else { status = 'notmet'; title = '多巣性CIDP 基準未達'; detail = '下記の赤字（非合致）項目を確認してください。'; }
+    }
+
+    else if (pheno === 'focal') {
+      motorCrit.match = mcs.motorLevel === 'strong';
+      motorCrit.detail = mcs.motorLevel === 'strong'
+        ? `同一肢2神経以上の運動脱髄基準に合致 ${motorNerveInfo}`
+        : (mcs.motorLevel === 'weak' ? `1神経のみ脱髄合致 ${motorNerveInfo}（確定基準2神経には非合致）` : '障害肢の運動脱髄基準に非合致');
+
+      sensCrit.match = sensAbn2;
+      sensCrit.detail = sensAbn2 ? `障害肢2神経以上の感覚異常に合致` : (sensAbn1 ? '感覚異常は1神経のみ（確定基準2神経には非合致・Possible上限）' : '障害肢の感覚異常なし（基準非合致）');
+
+      supCrit.match = (mcs.motorLevel === 'strong') || (mcs.motorLevel === 'weak' && sensAbn2 && supCount >= 2);
+      supCrit.detail = mcs.motorLevel === 'strong' ? `昇格不要（支持基準 ${supCount}/4）` : (sensAbn1 ? '感覚1神経のみのため支持基準による昇格不可（Possible上限）' : (supCount >= 2 ? `支持基準 ${supCount}/4項目で昇格` : `昇格にはあと ${2 - supCount} 項目不足`));
+
+      if (mcs.motorLevel === 'strong' && sensAbn2) { status = 'confirmed'; title = '局所性CIDP（Focal CIDP）'; detail = '同一肢2神経運動脱髄＋2神経感覚異常を達成。'; }
+      else if (mcs.motorLevel === 'weak' && sensAbn2 && supCount >= 2) { status = 'confirmed'; title = '局所性CIDP（Focal CIDP）'; detail = `支持基準${supCount}項目で確定へ昇格。`; }
+      else if (mcs.motorLevel === 'weak' && sensAbn2) { status = 'possible'; title = 'Possible 局所性CIDP'; detail = '運動1神経＋感覚2神経。支持基準2項目で昇格可。'; }
+      else if (mcs.motorLevel === 'weak' && sensAbn1) { status = 'possible'; title = 'Possible 局所性CIDP（上限）'; detail = '運動1神経＋感覚1神経のためPossible上限。'; }
+      else { status = 'notmet'; title = '局所性CIDP 基準未達'; detail = '下記の赤字（非合致）項目を確認してください。'; }
+    }
+
+    else if (pheno === 'motor') {
+      motorCrit.match = mcs.motorLevel === 'strong';
+      motorCrit.detail = mcs.motorLevel === 'strong'
+        ? `2神経以上の運動脱髄基準に合致 ${motorNerveInfo}`
+        : (mcs.motorLevel === 'weak' ? `1神経のみ脱髄合致 ${motorNerveInfo}（確定基準2神経にはあと1本不足）` : '運動脱髄基準に非合致');
+
+      if (sens4Norm) {
+        finalSubtype = '運動型CIDP (Motor CIDP)';
+        sensCrit.match = true;
+        sensCrit.detail = '感覚4神経（Median/Ulnar/Sural/Radial）すべて正常（純粋運動型に合致）';
+      } else if (sensAbn2) {
+        finalSubtype = '運動優位型CIDP (Motor-predominant)';
+        sensCrit.match = true;
+        sensCrit.detail = `無症候性の感覚異常が2神経以上あり（${scs.abnCount}神経 → 運動優位型CIDP枠で合致）`;
+      } else {
+        sensCrit.match = false;
+        sensCrit.detail = '純粋運動型には4神経すべての正常確認が必要（または2神経以上異常で運動優位型）';
+      }
+
+      supCrit.match = (mcs.motorLevel === 'strong') || (mcs.motorLevel === 'weak' && supCount >= 2);
+      supCrit.detail = mcs.motorLevel === 'strong' ? `昇格不要（支持基準 ${supCount}/4）` : (supCount >= 2 ? `支持基準 ${supCount}/4項目で確定へ昇格` : `現在 ${supCount}/4項目（昇格にはあと ${2 - supCount} 項目不足）`);
+
+      if ((sens4Norm || sensAbn2) && mcs.motorLevel === 'strong') {
+        status = 'confirmed'; title = sens4Norm ? '運動型CIDP（Motor CIDP）' : '運動優位型CIDP';
+        detail = '運動脱髄2神経以上を達成。';
+      } else if ((sens4Norm || sensAbn2) && mcs.motorLevel === 'weak') {
+        if (supCount >= 2) { status = 'confirmed'; title = sens4Norm ? '運動型CIDP（Motor CIDP）' : '運動優位型CIDP'; detail = `支持基準${supCount}項目で確定へ昇格。`; }
+        else { status = 'possible'; title = sens4Norm ? 'Possible 運動型CIDP' : 'Possible 運動優位型CIDP'; detail = '運動1神経脱髄。支持基準2項目で昇格可。'; }
+      } else {
+        status = 'notmet'; title = '運動型CIDP 基準未達'; detail = '下記の赤字（非合致）項目を確認してください。';
+      }
+      if (sens4Norm && (status === 'confirmed' || status === 'possible')) {
+        advices.push({ type: 'alert', title: '運動型CIDPの治療注意', items: ['<strong>ステロイドで増悪しうるため、IVIgが第一選択</strong>です。'] });
+      }
+    }
+
+    else if (pheno === 'sensory') {
+      if (mcs.all4Norm) {
+        finalSubtype = '感覚型CIDP (Sensory CIDP)';
+        motorCrit.match = true;
+        motorCrit.detail = '運動4神経すべて正常（純粋感覚型CIDP枠に合致）';
+
+        sensCrit.match = scs.pureSensDemyel;
+        sensCrit.detail = scs.pureSensDemyel
+          ? `感覚脱髄基準に合致（${scs.suralSparing ? 'Sural sparing pattern' : 'SCV高度低下≧2神経'}）`
+          : '感覚脱髄基準(a: 2神経以上でSCV<80/70% LLN)および(b: Sural sparing)のいずれにも非合致';
+
+        supCrit.match = false;
+        supCrit.detail = `純粋感覚型CIDPは支持基準（現在 ${supCount}/4）による確定昇格不可（Possible上限）`;
+
+        if (scs.pureSensDemyel) { status = 'possible'; title = 'Possible 感覚型CIDP（上限）'; detail = '運動正常＋感覚脱髄基準合致（Possible sensory CIDPが最大確実性）。'; }
+        else { status = 'notmet'; title = '感覚型CIDP 基準未達'; detail = '感覚脱髄基準(a)または(b)に非合致です。'; }
+        if (sens4Norm) {
+          advices.push({ type: 'alert', title: 'CISPの可能性', items: ['運動・感覚NCSとも正常な感覚性失調は<strong>CISP</strong>（CIDP除外）を検討し、SSEP・腰髄MRI・CSFを行ってください。'] });
+        }
+      } else {
+        finalSubtype = '感覚優位型CIDP (Sensory-predominant)';
+        motorCrit.match = (mcs.motorLevel === 'strong');
+        motorCrit.detail = mcs.motorLevel === 'strong'
+          ? `無症候性の運動脱髄2神経以上に合致 ${motorNerveInfo}`
+          : (mcs.motorLevel === 'weak' ? `運動脱髄1神経のみ ${motorNerveInfo}（確定にはあと1神経または支持基準2項目必要）` : (mcs.motorLevel === 'abn_nondemyel' && mcs.abnCount >= 2 ? `脱髄基準非合致（非脱髄異常 ${mcs.abnCount}神経 → Possible枠のみ該当）` : '運動伝導異常が基準未達'));
+
+        sensCrit.match = sensAbn2;
+        sensCrit.detail = sensAbn2 ? `2神経以上の感覚伝導異常に合致（${scs.abnCount}神経）` : `感覚異常が2神経未満（現在 ${scs.abnCount}神経）`;
+
+        supCrit.match = (mcs.motorLevel === 'strong') || (mcs.motorLevel === 'weak' && supCount >= 2);
+        supCrit.detail = mcs.motorLevel === 'strong' ? `昇格不要（支持基準 ${supCount}/4）` : (mcs.motorLevel === 'weak' ? (supCount >= 2 ? `支持基準 ${supCount}/4で昇格` : `昇格にはあと ${2 - supCount} 項目不足`) : `支持基準 ${supCount}/4`);
+
+        if (mcs.motorLevel === 'strong' && sensAbn2) { status = 'confirmed'; title = '感覚優位型CIDP'; detail = '無症候性運動脱髄2神経以上＋感覚2神経異常を達成。'; }
+        else if (mcs.motorLevel === 'weak' && sensAbn2 && supCount >= 2) { status = 'confirmed'; title = '感覚優位型CIDP'; detail = `支持基準${supCount}項目で確定へ昇格。`; }
+        else if (mcs.motorLevel === 'weak' && sensAbn2) { status = 'possible'; title = 'Possible 感覚優位型CIDP'; detail = '運動脱髄1神経＋感覚2神経異常。支持基準2項目で昇格可。'; }
+        else if (mcs.motorLevel === 'abn_nondemyel' && mcs.abnCount >= 2 && sensAbn2) { status = 'possible'; title = 'Possible 感覚優位型CIDP'; detail = '非脱髄性運動異常2神経以上＋感覚2神経異常。'; }
+        else { status = 'notmet'; title = '感覚優位型CIDP 基準未達'; detail = '下記の赤字（非合致）項目を確認してください。'; }
+      }
+    }
+
+    // 除外疾患・臨床未達による最優先上書き
+    if (exclusions.length > 0) {
+      status = 'excluded';
+      title = 'CIDPから除外（類縁・他疾患）';
+      detail = `${exclusions[0]} 等に該当するためCIDP対象外です。`;
+      advices.unshift({ type: 'danger', title: '除外疾患への対応', items: exclusions.map(e => `${e} の専門的評価・特異的治療を行ってください。`) });
+    } else if (!clinicalMet) {
+      status = 'notmet';
+      title = 'CIDP 臨床基準未達';
+      detail = !courseOk ? '経過期間（≧8週）が非合致です。' : `必須臨床所見（${typMissing.join('・')}）が非合致です。`;
+    }
+
+    if (course === 'acidp' && status !== 'excluded') {
+      advices.unshift({ type: 'alert', title: '急性発症CIDP（A-CIDP）の注意', items: ['発症8週以降の進行または3回以上の治療関連変動（TRF）を確認してください。'] });
+    }
+    if (redFlags.length > 0 && status !== 'excluded') {
+      advices.push({ type: 'alert', title: `Red Flags 検出（${redFlags.length}件）`, items: redFlags });
+    }
+
+    criteria.push(motorCrit, sensCrit, supCrit);
+    latestCriteriaItems = criteria;
+
+    const matchCnt = criteria.filter(c => c.match).length;
+    const missCnt  = criteria.filter(c => !c.match).length;
+
+    // ===== UI 反映 =====
+    const liveBar = document.getElementById('liveBar');
+    liveBar.className = 'live-bar ' + status;
+    document.getElementById('liveTitle').textContent = title;
+    document.getElementById('livePill').textContent = missCnt > 0 ? `非合致 ${missCnt}件 ▶` : `全合致 ▶`;
+
+    const navDot = document.getElementById('navMissDot');
+    if (missCnt > 0) {
+      navDot.textContent = missCnt;
+      navDot.classList.remove('hidden');
+    } else {
+      navDot.classList.add('hidden');
+    }
+
+    const hero = document.getElementById('diagHero');
+    hero.className = 'diag-hero ' + status;
+    const kickers = { confirmed:'CONFIRMED LEVEL（診断基準達成）', possible:'POSSIBLE LEVEL（疑い・追加精査）', excluded:'EXCLUDED（CIDP対象外）', notmet:'CRITERIA NOT MET（基準未達）' };
+    document.getElementById('diagKicker').textContent = kickers[status];
+    document.getElementById('diagMain').textContent = title;
+    document.getElementById('diagSub').textContent = detail;
+
+    document.getElementById('matchCountBadge').textContent = `✓ 合致 ${matchCnt}`;
+    document.getElementById('missCountBadge').textContent  = `✕ 非合致 ${missCnt}`;
+    renderCriteriaList();
+
+    document.getElementById('adviceContainer').innerHTML = advices.map(a => `
+      <div class="advice-card ${a.type === 'alert' ? 'alert' : (a.type === 'danger' ? 'danger' : '')}">
+        <h4>${a.title}</h4>
+        <ul>${a.items.map(i => `<li>${i}</li>`).join('')}</ul>
+      </div>
+    `).join('');
+
+    // カルテサマリー生成（合致・非合致を明記）
+    const today = new Date().toISOString().slice(0, 10);
+    const matchLines = criteria.filter(c => c.match).map(c => `  [合致] ${c.name}: ${c.detail}`);
+    const missLines  = criteria.filter(c => !c.match).map(c => `  [非合致] ${c.name}: ${c.detail}`);
+    const lines = [
+      `【CIDP診断評価（EAN/PNS 2021・日本GL 2024）】 ${today}`,
+      `■ 判定：${title}`,
+      `■ 臨床：${age ? age+'歳 / ' : ''}${finalSubtype}（${clinicalNote}）`,
+      `■ 診断基準 合致項目（${matchCnt}件）：`,
+      ...(matchLines.length ? matchLines : ['  なし']),
+      `■ 診断基準 非合致項目（${missCnt}件）：`,
+      ...(missLines.length ? missLines : ['  なし（全基準合致）']),
+      `■ Red Flags：${redFlags.length ? redFlags.map(r => r.split('（')[0]).join('、') : 'なし'}`
+    ];
+    document.getElementById('summaryText').value = lines.join('\n');
+  }
+
+  function renderCriteriaList() {
+    const onlyMiss = document.getElementById('onlyMissFilter').checked;
+    const filtered = onlyMiss ? latestCriteriaItems.filter(c => !c.match) : latestCriteriaItems;
+    const box = document.getElementById('criteriaChecklist');
+
+    if (filtered.length === 0) {
+      box.innerHTML = `<div class="crit-item match"><div class="crit-head"><span class="crit-name">✓ 非合致項目はありません</span></div><div class="crit-body">すべての診断基準に合致しています。</div></div>`;
+      return;
+    }
+
+    box.innerHTML = filtered.map(c => `
+      <div class="crit-item ${c.match ? 'match' : 'miss'}">
+        <div class="crit-head">
+          <span class="crit-name">${c.match ? '✓' : '✕'} ${c.name}</span>
+          <span class="crit-status">${c.match ? '合致' : '非合致'}</span>
+        </div>
+        <div class="crit-body">${c.detail}</div>
+      </div>
+    `).join('');
+  }
+
+  // ===== ボトムシート・プリセット =====
+  function openPresetSheet() { document.getElementById('presetSheet').classList.add('open'); }
+  function closePresetSheet() { document.getElementById('presetSheet').classList.remove('open'); }
+
+  function clearAllNcsInputs() {
+    MOTOR_DEFS.forEach(n => {
+      ['dml','mcv','damp','pamp','f','fp','ddur','pdur'].forEach(k => {
+        const el = document.getElementById(`m_${n.id}_${k}`);
+        if (el) el.value = '';
+      });
+      ['fabs','cts','erb'].forEach(k => {
+        const el = document.getElementById(`m_${n.id}_${k}`);
+        if (el) el.checked = false;
+      });
+    });
+    SENS_DEFS.forEach(n => {
+      ['scv','amp'].forEach(k => {
+        const el = document.getElementById(`s_${n.id}_${k}`);
+        if (el) el.value = '';
+      });
+      ['nr','cts'].forEach(k => {
+        const el = document.getElementById(`s_${n.id}_${k}`);
+        if (el) el.checked = false;
+      });
+    });
+  }
+
+  function resetAll() {
+    document.getElementById('patientAge').value = 55;
+    document.getElementById('diseaseCourse').value = 'chronic';
+    document.querySelector('input[name="phenotype"][value="typical"]').checked = true;
+    document.getElementById('typ_sym_weak').checked = true;
+    document.getElementById('typ_sens_2limb').checked = true;
+    document.getElementById('typ_dtr').checked = true;
+    document.querySelectorAll('.excl-item, .rf-item').forEach(c => c.checked = false);
+    setNcsMode('numeric');
+    setNcsSubTab('motor');
+    clearAllNcsInputs();
+    ['sup_tx','sup_us','sup_mri','sup_csf','sup_biopsy'].forEach(id => document.getElementById(id).checked = false);
+    document.getElementById('csfProtein').value = '';
+    document.getElementById('csfCells').value = '';
+    document.getElementById('csfAutoNote').textContent = '';
+    document.getElementById('onlyMissFilter').checked = false;
+    onPhenotypeChange();
+    goTab(1);
+  }
+
+  function loadPreset(key) {
+    closePresetSheet();
+    resetAll();
+
+    if (key === 'typical_num') {
+      document.getElementById('patientAge').value = 62;
+      document.getElementById('m_r_med_dml').value = 7.4;
+      document.getElementById('m_r_med_mcv').value = 31.0;
+      document.getElementById('m_r_med_damp').value = 6.2;
+      document.getElementById('m_r_med_pamp').value = 3.9;
+      document.getElementById('m_r_med_f').value = 41.5;
+      document.getElementById('m_r_uln_dml').value = 4.2;
+      document.getElementById('m_r_uln_mcv').value = 30.5;
+      document.getElementById('m_r_uln_damp').value = 5.4;
+      document.getElementById('m_r_uln_pamp').value = 3.4;
+      document.getElementById('s_rs_med_scv').value = 33.0;
+      document.getElementById('s_rs_med_amp').value = 6.5;
+      document.getElementById('s_rs_uln_scv').value = 34.0;
+      document.getElementById('s_rs_uln_amp').value = 5.2;
+      document.getElementById('s_rs_sur_nr').checked = true;
+      document.getElementById('csfProtein').value = 94;
+      document.getElementById('csfCells').value = 2;
+      autoEvalCsf();
+      goTab(5);
+    } else if (key === 'partial_miss') {
+      // 赤字表示の確認用：Medianは異常値だが脱髄基準非合致、Ulnarのみ1神経脱髄、感覚1神経のみ異常、CSFのみ陽性（支持1/2不足）
+      document.getElementById('patientAge').value = 58;
+      document.getElementById('m_r_med_dml').value = 5.4; // >4.5だが<6.75(非合致)
+      document.getElementById('m_r_med_mcv').value = 40.0; // <48だが>33.6(非合致)
+      document.getElementById('m_r_med_damp').value = 5.5;
+      document.getElementById('m_r_med_f').value = 35.0;   // >31.4だが<37.7(非合致)
+      document.getElementById('m_r_uln_dml').value = 5.8;  // >=5.4(合致)
+      document.getElementById('m_r_uln_mcv').value = 30.0; // <=32.2(合致)
+      document.getElementById('m_r_uln_damp').value = 5.1;
+      document.getElementById('s_rs_med_scv').value = 37.0;
+      document.getElementById('s_rs_med_amp').value = 8.0;
+      document.getElementById('s_rs_uln_scv').value = 45.0; // 正常
+      document.getElementById('s_rs_uln_amp').value = 12.0; // 正常
+      document.getElementById('csfProtein').value = 78;
+      document.getElementById('csfCells').value = 2;
+      autoEvalCsf();
+      goTab(5);
+    } else if (key === 'distal_lower') {
+      document.getElementById('patientAge').value = 68;
+      document.querySelector('input[name="phenotype"][value="distal"]').checked = true;
+      onPhenotypeChange();
+      document.getElementById('m_r_med_dml').value = 3.8;
+      document.getElementById('m_r_med_mcv').value = 53.0;
+      document.getElementById('m_r_uln_dml').value = 3.1;
+      document.getElementById('m_r_uln_mcv').value = 51.0;
+      document.getElementById('m_r_tib_dml').value = 9.2;
+      document.getElementById('m_r_tib_mcv').value = 24.0;
+      document.getElementById('m_r_tib_damp').value = 6.0;
+      document.getElementById('m_r_per_dml').value = 9.8;
+      document.getElementById('m_r_per_mcv').value = 25.0;
+      document.getElementById('m_r_per_damp').value = 1.2;
+      document.getElementById('s_rs_sur_nr').checked = true;
+      document.getElementById('s_rs_med_amp').value = 8.0;
+      document.getElementById('s_rs_med_scv').value = 38.0;
+      document.getElementById('sup_us').checked = true;
+      document.getElementById('sup_csf').checked = true;
+      goTab(5);
+    } else if (key === 'sensory_pure') {
+      document.getElementById('patientAge').value = 52;
+      document.querySelector('input[name="phenotype"][value="sensory"]').checked = true;
+      onPhenotypeChange();
+      document.getElementById('m_r_med_dml').value = 3.7; document.getElementById('m_r_med_mcv').value = 54; document.getElementById('m_r_med_damp').value = 8.2;
+      document.getElementById('m_r_uln_dml').value = 3.0; document.getElementById('m_r_uln_mcv').value = 55; document.getElementById('m_r_uln_damp').value = 7.5;
+      document.getElementById('m_r_tib_dml').value = 4.6; document.getElementById('m_r_tib_mcv').value = 44; document.getElementById('m_r_tib_damp').value = 9.0;
+      document.getElementById('m_r_per_dml').value = 4.8; document.getElementById('m_r_per_mcv').value = 45; document.getElementById('m_r_per_damp').value = 3.2;
+      document.getElementById('s_rs_sur_scv').value = 44; document.getElementById('s_rs_sur_amp').value = 9.5;
+      document.getElementById('s_rs_med_scv').value = 36; document.getElementById('s_rs_med_amp').value = 6.2;
+      document.getElementById('s_rs_rad_scv').value = 40; document.getElementById('s_rs_rad_amp').value = 8.5;
+      goTab(5);
+    } else if (key === 'nodopathy') {
+      document.getElementById('patientAge').value = 33;
+      document.querySelectorAll('.excl-item')[0].checked = true;
+      document.querySelectorAll('.rf-item')[0].checked = true;
+      document.getElementById('csfProtein').value = 220;
+      document.getElementById('csfCells').value = 3;
+      autoEvalCsf();
+      goTab(5);
+    }
+    evaluate();
+  }
+
+  function copySummary() {
+    const txt = document.getElementById('summaryText').value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => showToast('サマリーをコピーしました'));
+    } else {
+      const ta = document.getElementById('summaryText');
+      ta.select();
+      document.execCommand('copy');
+      showToast('サマリーをコピーしました');
+    }
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // ===== 起動 =====
+  buildNcsCards();
+  onPhenotypeChange();
+</script>
+</body>
+</html>
